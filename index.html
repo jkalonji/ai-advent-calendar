@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The AI Advent Calendar · 24 days, 24 AI concepts · Jérémie Kalonji</title>
+<meta name="description" content="One essential AI concept a day, from tokens to agents, MCP and local AI. Each day: a clear definition, why it matters, an interactive playground and a hands-on notebook.">
+<meta name="author" content="Jérémie Kalonji">
+<meta property="og:title" content="The AI Advent Calendar: 24 days, 24 AI concepts">
+<meta property="og:description" content="From your first token to running agents. A definition, why it matters, a playground and a notebook, every day of December.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://jkalonji.github.io/ai-advent-calendar/">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230d1626'/><text x='50' y='68' font-size='54' text-anchor='middle' fill='%23c99a2e' font-family='Georgia'>24</text></svg>">
+</head>
+<body>
+<div class="snow" aria-hidden="true"></div>
+<main class="wrap" id="home">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">December 2026 · 24 days · 24 ideas</div>
+      <h1 class="title">The AI <em>Advent</em> Calendar</h1>
+      <p class="lede">One essential AI concept a day, from your first token to running agents. Open a door to get a plain-English definition, why it matters in your day-to-day work with AI, a playground to try it yourself, and a notebook to go hands-on.</p>
+      <div class="byline">By <b>Jérémie Kalonji</b>, AI engineer</div>
+    </div>
+    <div class="progress"><div class="big" id="count">–</div><div>doors open</div></div>
+  </header>
+  <div class="acts" id="acts"></div>
+  <div class="grid" id="grid" style="grid-auto-flow:dense"></div>
+  <footer class="site">
+    <span>Made by <b>Jérémie Kalonji</b> · <a href="https://github.com/jkalonji" target="_blank" rel="noopener">github.com/jkalonji</a> · <a href="https://buttondown.com/kalonji" target="_blank" rel="noopener">Weekly AI newsletter</a></span>
+    <span>The playgrounds are simplified, deterministic simulations: no AI model runs in your browser. The notebooks use real ones.</span>
+  </footer>
+</main>
+<section class="day" id="day" aria-modal="true" role="dialog"></section>
+
+<script src="js/ui.js"></script>
+<script src="js/days-01-06.js"></script>
+<script src="js/days-07-12.js"></script>
+<script src="js/days-13-18.js"></script>
+<script src="js/days-19-24.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
