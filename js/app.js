@@ -30,27 +30,53 @@
   const nbFile = (d) => `day${String(d.n).padStart(2, "0")}-${d.slug}.ipynb`;
   const siteBase = () => location.origin + location.pathname;
 
-  function renderGrid() {
+  function items() {
+    const visited = new Set(store.get()), today = todayN();
+    return Array.from({ length: 24 }, (_, i) => {
+      const n = i + 1, d = byN(n), a = act(n), ok = isOpen(n), left = daysUntil(n);
+      return {
+        n, color: a.color, locked: !ok, visited: ok && visited.has(n), today: ok && n === today,
+        title: ok ? d.title : `Day ${n}`,
+        meta: ok ? (n === today ? "New today" : visited.has(n) ? "✓ opened" : a.name) : left === 1 ? "Opens tomorrow" : `Opens Dec ${n} · in ${left} days`,
+        aria: ok ? `Day ${n}: ${d.title}` : `Day ${n}, opens December ${n}`,
+      };
+    });
+  }
+
+  function renderGrid(list) {
     const grid = document.getElementById("grid");
     grid.innerHTML = "";
-    const visited = new Set(store.get());
-    const today = todayN();
-    let open = 0;
+    const byNum = new Map(list.map((it) => [it.n, it]));
     for (const n of ORDER) {
-      const d = byN(n), a = act(n), ok = isOpen(n);
-      if (ok) open++;
-      const cls = ["door", WIDE.has(n) && "wide", TALL.has(n) && "tall", !ok && "locked", ok && visited.has(n) && "visited", ok && n === today && "today"].filter(Boolean).join(" ");
-      const left = daysUntil(n);
-      const door = H.el("button", { class: cls, style: `--accent:${a.color}`, "aria-label": ok ? `Day ${n}: ${d.title}` : `Day ${n}, opens December ${n}`, onclick: () => ok && openDay(n, true) },
-        n === today && ok ? H.el("span", { class: "ribbon", text: "New today" }) : null,
+      const it = byNum.get(n);
+      const cls = ["door", WIDE.has(n) && "wide", TALL.has(n) && "tall", it.locked && "locked", it.visited && "visited", it.today && "today"].filter(Boolean).join(" ");
+      grid.append(H.el("button", { class: cls, style: `--accent:${it.color}`, "aria-label": it.aria, onclick: () => !it.locked && openDay(n, true) },
+        it.today ? H.el("span", { class: "ribbon", text: "New today" }) : null,
         H.el("span", { class: "num", text: n }),
-        H.el("span", {},
-          H.el("div", { class: "lbl", text: ok ? d.title : "🔒 Locked" }),
-          H.el("div", { class: "meta", text: ok ? (visited.has(n) ? "✓ opened" : a.name) : left === 1 ? "Opens tomorrow" : `Opens Dec ${n} · in ${left} days` })));
-      grid.append(door);
+        H.el("span", {}, H.el("div", { class: "lbl", text: it.locked ? "Locked" : it.title }), H.el("div", { class: "meta", text: it.meta }))));
     }
-    document.getElementById("count").textContent = `${open} / 24`;
   }
+
+  let tree = null;
+  function render() {
+    const list = items();
+    if (!tree) {
+      tree = Tree3D.mount(document.getElementById("stage"), (n) => openDay(n, true));
+      const focus = list.find((it) => it.today) || [...list].reverse().find((it) => !it.locked);
+      if (focus) tree.face(focus.n);
+    }
+    tree.update(list);
+    renderGrid(list);
+    document.getElementById("count").textContent = `${list.filter((it) => !it.locked).length} / 24`;
+  }
+
+  function setView(v) {
+    document.body.dataset.view = v;
+    document.querySelectorAll(".switch button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === v));
+    try { localStorage.setItem("aiadvent-view", v); } catch {}
+  }
+  document.querySelectorAll(".switch button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+  setView((() => { try { return localStorage.getItem("aiadvent-view") || "tree"; } catch { return "tree"; } })());
 
   function renderActs() {
     const box = document.getElementById("acts");
@@ -111,6 +137,7 @@
   }
   function show(view, n, push) {
     view.classList.add("open");
+    tree && tree.pause(true);
     view.scrollTop = 0;
     document.body.style.overflow = "hidden";
     document.title = `Day ${n}: ${byN(n).title} · The AI Advent Calendar`;
@@ -123,13 +150,14 @@
     document.body.style.overflow = "";
     document.title = "The AI Advent Calendar · 24 days, 24 AI concepts · Jérémie Kalonji";
     if (push !== false) history.pushState({}, "", location.pathname + (PREVIEW ? "?preview=all" : ""));
-    renderGrid();
+    tree && tree.pause(false);
+    render();
   }
   window.addEventListener("popstate", () => { const n = +new URLSearchParams(location.search).get("day"); n ? openDay(n, false) : closeDay(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.getElementById("day").classList.contains("open")) closeDay(); });
 
   renderActs();
-  renderGrid();
+  render();
   const start = +params.get("day");
   if (start >= 1 && start <= 24) openDay(start, false);
 })();
