@@ -121,6 +121,7 @@
             H.el("a", { class: "btn", href: colab, target: "_blank", rel: "noopener", text: "Open in Google Colab ↗" }),
             H.el("a", { class: "btn ghost", href: gh, target: "_blank", rel: "noopener", text: "View on GitHub" })),
           H.el("div", { style: "font-size:13px;color:#aab4c4", text: "Free, runs in your browser with a Google account. Part 1 works everywhere, even offline in Jupyter." }))),
+      resources(n),
       H.el("div", { class: "daynav" },
         H.el("button", { class: "btn", disabled: !prev, onclick: () => prev && openDay(prev, true), text: prev ? `← Day ${prev}` : "←" }),
         H.el("a", { class: "btn", target: "_blank", rel: "noopener", href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(siteBase() + "?day=" + n)}`, text: "Share on LinkedIn" }),
@@ -128,6 +129,24 @@
       H.el("p", { class: "sign", html: `The AI Advent Calendar, by <b>Jérémie Kalonji</b>.` })));
     try { d.widget(widgetBox); } catch (e) { widgetBox.append(H.el("div", { class: "w", text: "This playground failed to load: " + e.message })); console.error(e); }
     show(view, n, push);
+  }
+
+  function resources(n) {
+    const r = (window.RESOURCES || {})[n];
+    if (!r) return null;
+    const ext = { target: "_blank", rel: "noopener" };
+    const group = (label, items) => items && items.length ? H.el("div", { class: "rgroup" }, H.el("div", { class: "rlabel", text: label }), ...items) : null;
+    const videos = (r.videos || []).map((v) => H.el("a", { class: "rvideo", href: `https://www.youtube.com/watch?v=${v.id}`, ...ext },
+      H.el("span", { class: "thumb" }, H.el("img", { src: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, alt: "", loading: "lazy", width: 320, height: 180 }), H.el("span", { class: "play", "aria-hidden": "true" })),
+      H.el("span", { class: "rbody" }, H.el("b", { text: v.title }), H.el("small", { text: `${v.by} · YouTube` }), H.el("span", { class: "rnote", text: v.note }))));
+    const papers = (r.papers || []).map((p) => H.el("a", { class: "ritem", href: p.url, ...ext },
+      H.el("span", { class: "rkind", text: "Paper" }),
+      H.el("span", { class: "rbody" }, H.el("b", { text: p.title }), H.el("small", { text: `${p.authors}, ${p.year} · open access` }), H.el("span", { class: "rnote", text: p.note }))));
+    const explore = (r.explore || []).map((x) => H.el("a", { class: "ritem", href: x.url, ...ext },
+      H.el("span", { class: "rkind", text: x.kind || "Interactive" }),
+      H.el("span", { class: "rbody" }, H.el("b", { text: x.title }), H.el("small", { text: x.by }), H.el("span", { class: "rnote", text: x.note }))));
+    return H.el("section", { class: "sec resources" }, H.el("h3", { text: "Resources" }),
+      group("Watch", videos), group("Read", papers), group("Explore", explore));
   }
 
   function bar(n) {
