@@ -110,6 +110,7 @@
       H.el("h2", { class: "dtitle", text: d.title }),
       H.el("p", { class: "tagline", text: d.tagline }),
       H.el("section", { class: "sec" }, H.el("h3", { text: "What it is" }), ...d.what.map((p) => H.el("p", { html: p }))),
+      analogy(n),
       H.el("section", { class: "sec" }, H.el("h3", { text: "Why it matters" }), H.el("div", { class: "why" }, ...d.why.map((p) => H.el("p", { html: p })))),
       H.el("section", { class: "sec" }, H.el("h3", { text: "Play with it" }), widgetBox),
       H.el("div", { class: "takeaway", text: d.takeaway }),
@@ -129,6 +130,13 @@
       H.el("p", { class: "sign", html: `The AI Advent Calendar, by <b>Jérémie Kalonji</b>.` })));
     try { d.widget(widgetBox); } catch (e) { widgetBox.append(H.el("div", { class: "w", text: "This playground failed to load: " + e.message })); console.error(e); }
     show(view, n, push);
+  }
+
+  function analogy(n) {
+    const a = (window.ANALOGIES || {})[n];
+    if (!a) return null;
+    return H.el("section", { class: "sec" }, H.el("h3", { text: "In everyday terms" }),
+      H.el("div", { class: "analogy" }, H.el("h4", { text: a.title }), H.el("p", { html: a.text })));
   }
 
   function resources(n) {
