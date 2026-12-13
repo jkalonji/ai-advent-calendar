@@ -138,6 +138,7 @@
   function show(view, n, push) {
     view.classList.add("open");
     tree && tree.pause(true);
+    document.getElementById("home").inert = true;
     view.scrollTop = 0;
     document.body.style.overflow = "hidden";
     document.title = `Day ${n}: ${byN(n).title} · The AI Advent Calendar`;
@@ -151,6 +152,7 @@
     document.title = "The AI Advent Calendar · 24 days, 24 AI concepts · Jérémie Kalonji";
     if (push !== false) history.pushState({}, "", location.pathname + (PREVIEW ? "?preview=all" : ""));
     tree && tree.pause(false);
+    document.getElementById("home").inert = false;
     render();
   }
   window.addEventListener("popstate", () => { const n = +new URLSearchParams(location.search).get("day"); n ? openDay(n, false) : closeDay(false); });

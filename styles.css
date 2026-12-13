@@ -29,7 +29,7 @@ h1.title em{font-style:italic;color:var(--gold)}
 .switch button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
 /* ---------- 3D tree ---------- */
-.stage{position:relative;height:clamp(520px,76vh,800px);margin:4px -24px 0;overflow:hidden;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.stage{position:relative;isolation:isolate;height:clamp(520px,76vh,800px);margin:4px -24px 0;overflow:hidden;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:pan-y}
 .stage.dragging{cursor:grabbing}
 .tree-canvas{position:absolute;inset:0;display:block}
 .tree-layer{position:absolute;inset:0}
@@ -100,7 +100,7 @@ footer.site{margin-top:48px;display:flex;flex-wrap:wrap;justify-content:space-be
 footer.site a{color:var(--snow-2)}
 
 /* ---------- Day view ---------- */
-.day{position:fixed;inset:0;background:var(--paper);color:var(--ink);overflow-y:auto;z-index:20;display:none}
+.day{position:fixed;inset:0;background:var(--paper);color:var(--ink);overflow-y:auto;z-index:1000;display:none}
 .day.open{display:block;animation:rise .25s ease}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .day .bar{position:sticky;top:0;z-index:2;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
