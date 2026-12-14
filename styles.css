@@ -223,3 +223,14 @@ svg text{font-family:var(--sans)}
 }
 @media (max-width:420px){.door .num{font-size:32px}.door{min-height:100px;padding:10px}.wrap{padding:36px 14px}.stage{margin:4px -14px 0;height:clamp(480px,72vh,640px)}.legend .drag{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Live-model playgrounds */
+.w textarea.prompt{font-family:var(--body,inherit);font-size:15px;min-height:0;line-height:1.5}
+.out.reply{white-space:pre-wrap;font-size:15px}
+.llm-row{align-items:center}
+.llm-err{font-size:13px;color:var(--red);font-weight:600}
+.btn.busy{opacity:.7;cursor:progress}
+.live{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--green);background:var(--green-soft);border-radius:999px;padding:3px 9px;margin-bottom:10px}
+.sim{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7a5a10;background:var(--gold-soft);border-radius:999px;padding:3px 9px}
+details.reasoning{margin:8px 0}
+details.reasoning summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--blue)}
+details.reasoning .out{font-size:13px;white-space:pre-wrap;color:var(--ink-2)}

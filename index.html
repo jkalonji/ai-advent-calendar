@@ -47,11 +47,12 @@
   </section>
   <footer class="site">
     <span>Made by <b>Jérémie Kalonji</b> · <a href="https://github.com/jkalonji" target="_blank" rel="noopener">github.com/jkalonji</a> · <a href="https://buttondown.com/kalonji" target="_blank" rel="noopener">Weekly AI newsletter</a></span>
-    <span>The playgrounds are simplified, deterministic simulations: no AI model runs in your browser. The notebooks use real ones.</span>
+    <span>Most playgrounds call a real open model (gpt-oss-120b, served by Groq) with your own prompts; the others are simulations. The notebooks run models too.</span>
   </footer>
 </main>
 <section class="day" id="day" aria-modal="true" role="dialog"></section>
 
+<script src="js/llm.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/days-01-06.js"></script>
 <script src="js/days-07-12.js"></script>

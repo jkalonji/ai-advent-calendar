@@ -33,12 +33,6 @@ function tokenize(text) {
   return out;
 }
 const TOKEN_COLORS = ["#dfe7f5", "#f6dfe2", "#dcece4", "#f6ecd2", "#e9e0f5", "#dff1f3"];
-const SAMPLES = [
-  ["English", "Please summarize the quarterly report and send it to the client before Thursday."],
-  ["French", "Merci de résumer le rapport trimestriel et de l'envoyer au client avant jeudi."],
-  ["Numbers", "Invoice 2026-12-0457: total 1234567.89 EUR, due in 30 days."],
-  ["Strawberry", "How many letters r are in the word strawberry?"],
-];
 
 DAYS.push({
   n: 1, slug: "tokens", title: "Tokens",
@@ -54,45 +48,39 @@ DAYS.push({
   takeaway: "Think in tokens, not words: they are the currency of every AI model.",
   notebook: { title: "Build a tokenizer, then use a real one", part1: "write a tiny Byte-Pair Encoding (BPE) tokenizer from scratch and watch it learn merges on a small corpus.", part2: "compare real tokenizers (GPT-2 and Qwen) on English vs French, numbers and code, and measure the 'language tax'." },
   widget(root) {
-    const ta = el("textarea", { rows: 3 }); ta.value = SAMPLES[0][1];
+    let real = null, overhead = null;
     const outBox = el("div", { class: "out", style: "line-height:2" }), stats = el("div", { class: "stats" });
-    const btns = el("div", { class: "row" }, ...SAMPLES.map(([k, v]) => el("button", { class: "btn small", type: "button", text: k, onclick: () => { ta.value = v; upd(); } })));
+    const ta = H.prompt({ rows: 3, placeholder: "Type or paste any text: an email, a sentence in your language, an invoice number, some code…", onSubmit: () => count.trigger() });
     function upd() {
       const toks = tokenize(ta.value);
       outBox.innerHTML = "";
+      if (!ta.value) outBox.append(el("span", { style: "color:var(--muted)", text: "Your tokens will appear here as you type." }));
       toks.forEach((t, i) => outBox.append(el("span", { class: "tok", style: `background:${TOKEN_COLORS[i % TOKEN_COLORS.length]}`, title: `token #${i + 1}`, text: t.replace(/ /g, "␣") })));
       const words = (ta.value.match(/\S+/g) || []).length;
       stats.innerHTML = "";
-      stats.append(H.stat("Tokens", toks.length), H.stat("Characters", ta.value.length), H.stat("Words", words), H.stat("Chars / token", toks.length ? (ta.value.length / toks.length).toFixed(1) : "–"));
+      stats.append(H.stat("Tokens (simulated)", toks.length), H.stat(`Tokens (${LLM.MODEL})`, real == null ? "–" : real), H.stat("Characters", ta.value.length), H.stat("Words", words),
+        H.stat("Chars / token", real ? (ta.value.length / real).toFixed(1) : toks.length ? (ta.value.length / toks.length).toFixed(1) : "–"));
     }
-    ta.addEventListener("input", upd);
+    // The API reports how many tokens it received (usage.prompt_tokens), chat wrapper included.
+    // We measure the wrapper once with a one-character message and subtract it.
+    const promptTokens = async (text) => (await LLM.chat({ messages: [{ role: "user", content: text }], max_completion_tokens: 1 })).usage.prompt_tokens;
+    const count = H.action("Count with the real tokenizer", async () => {
+      const [withText, base] = await Promise.all([promptTokens(ta.value), overhead == null ? promptTokens(".") : Promise.resolve(null)]);
+      if (base != null) overhead = base - 1;
+      real = Math.max(1, withText - overhead);
+      upd();
+    }, { need: () => (ta.value.trim() ? null : "Type some text first.") });
+    ta.addEventListener("input", () => { real = null; upd(); });
     root.append(el("div", { class: "w" },
-      H.hint("Type anything, or try a preset. Each coloured chip is one token; <code>␣</code> marks a space, which is usually glued to the start of the next word. Compare the English and French versions of the same sentence."),
-      btns, ta, H.lab("What the model receives"), outBox, stats,
-      H.hint("This is a simplified tokenizer that imitates how real ones behave. The notebook runs the real thing.")));
+      H.live(),
+      H.hint("Type anything. Each coloured chip is one token; <code>␣</code> marks a space, which is usually glued to the start of the next word. Try the same sentence in English and in another language, or a long number."),
+      ta, count.node, H.lab("What the model receives"), outBox, stats,
+      H.hint("<span class=\"sim\">Simulated split</span> The chips come from a simplified tokenizer that imitates real ones: the API counts tokens but doesn't show where it cuts. The <b>real count</b> comes from the live model's own tokenizer. The notebook shows the real cuts.")));
     upd();
   },
 });
 
 /* ---------------- Day 2 · Next-token prediction ---------------- */
-const D = (arr) => arr.map(([t, p]) => ({ t, p }));
-const DAYF = D([[" at", .34], [" morning", .2], [" afternoon", .16], [".", .14], [" because", .1], ["!", .06]]);
-const NEXT = {
-  "": D([[" Thursday", .30], [" Friday", .22], [" next", .16], [" tomorrow", .12], [" Monday", .08], [" the", .06], [" 3", .04], [" Mars", .02]]),
-  Thursday: DAYF, Friday: DAYF, Monday: DAYF, tomorrow: DAYF, week: DAYF, month: D([[" because", .4], [".", .4], ["!", .2]]), quarter: D([[".", .7], [" because", .3]]), "15th": DAYF,
-  next: D([[" week", .45], [" Monday", .2], [" Thursday", .15], [" month", .1], [" quarter", .1]]),
-  at: D([[" 10", .28], [" 2", .2], [" 9", .17], [" 3", .12], [" noon", .1], [" the", .08], [" midnight", .05]]),
-  10: D([[" am", .34], [" pm", .26], [":30", .2], [".", .12], [" o'clock", .08]]), 2: D([[" pm", .55], [":30", .2], [" am", .1], [".", .15]]), 9: D([[" am", .6], [":30", .2], [".", .12], [" pm", .08]]),
-  3: D([[" pm", .5], [":00", .2], [" days", .2], [" o'clock", .1]]),
-  ":30": D([[" am", .45], [" pm", .45], [".", .1]]), ":00": D([[" pm", .7], [".", .3]]),
-  days: D([[" later", .6], [" from now", .4]]), later: D([[".", 1]]), "from now": D([[".", 1]]),
-  the: D([[" afternoon", .3], [" morning", .2], [" 15th", .2], [" end of the week", .2], [" moon", .1]]),
-  "end of the week": D([[".", .8], ["!", .2]]),
-  morning: D([[".", .6], [" because", .25], ["!", .15]]), afternoon: D([[".", .6], [" because", .25], ["!", .15]]), noon: D([[".", .8], ["!", .2]]), midnight: D([["?!", .6], [".", .4]]),
-  am: D([[".", .7], [" because", .2], ["!", .1]]), pm: D([[".", .7], [" because", .2], ["!", .1]]), "o'clock": D([[".", 1]]),
-  because: D([[" of a scheduling conflict.", .45], [" the room is booked.", .3], [" Sarah is out sick.", .15], [" Mercury is in retrograde.", .1]]),
-  Mars: D([[".", .5], ["!", .3], [" (seriously?)", .2]]), moon: D([[".", .5], ["!", .5]]),
-};
 DAYS.push({
   n: 2, slug: "next-token-prediction", title: "Next-token prediction",
   tagline: "Under the hood, every answer you've ever had from an AI was written one token at a time, by a very well-read guesser.",
@@ -107,36 +95,49 @@ DAYS.push({
   takeaway: "One token at a time, each one a probability bet on what comes next.",
   notebook: { title: "Predict the next word, from bigrams to GPT-2", part1: "build a bigram language model from a small corpus, print its next-word probabilities and generate text with it.", part2: "ask GPT-2 for its real top-10 next tokens on your own sentences and generate step by step." },
   widget(root) {
-    let path = [];
-    const prompt = "The meeting has been moved to";
+    const SAMPLES = 6;
+    let path = [], dist = null;
+    const ta = H.prompt({ rows: 2, placeholder: "Start a sentence, e.g. “The meeting has been moved to”", onSubmit: () => sample.trigger() });
     const textBox = el("div", { class: "out" }), barsBox = el("div"), info = el("p", { class: "hint" });
-    const rnd = H.rng(7);
-    const key = () => (path.length ? path[path.length - 1].trim() : "");
-    const options = () => NEXT[key()] || null;
+    const text = () => ta.value.trimEnd() + path.join("");
+    const glue = (w) => (/^[.,;:!?)'’]/.test(w) ? w : " " + w);
     function paint() {
       textBox.innerHTML = "";
-      textBox.append(el("span", { text: prompt }), ...path.map((t) => el("b", { style: "color:var(--accent)", text: t })), el("span", { style: "opacity:.4", text: options() ? " ▍" : "" }));
-      const opts = options();
+      textBox.append(el("span", { text: ta.value.trimEnd() || "…" }), ...path.map((t) => el("b", { style: "color:var(--accent)", text: t })), el("span", { style: "opacity:.4", text: " ▍" }));
       barsBox.innerHTML = "";
-      if (!opts) { barsBox.append(el("p", { class: "hint", text: "End of sentence: the model would now predict an end-of-text token or keep going with a new sentence." })); }
-      else {
-        const box = el("div", { class: "bars" });
-        opts.forEach((o) => box.append(el("div", { class: "b", style: "cursor:pointer", title: "Click to pick this token", onclick: () => { path.push(o.t); paint(); } },
-          el("span", { class: "t", text: JSON.stringify(o.t).slice(1, -1).replace(/ /g, "␣") }),
-          el("span", { class: "track" }, el("span", { class: "fill", style: `display:block;width:${(o.p / opts[0].p) * 100}%` })),
-          el("span", { class: "p", text: H.pct(o.p) }))));
-        barsBox.append(box);
-      }
-      info.innerHTML = `Step ${path.length + 1}. The real model scores all ~150,000 tokens of its vocabulary at every step; we show the top few. <b>Click a bar</b> to choose a token yourself.`;
+      if (!dist) { barsBox.append(el("p", { class: "hint", text: "Ask the model for its next word to see the candidates." })); return; }
+      const box = el("div", { class: "bars" });
+      dist.forEach((o) => box.append(el("div", { class: "b", style: "cursor:pointer", title: "Click to pick this word", onclick: () => pick(o.t) },
+        el("span", { class: "t", text: o.t }),
+        el("span", { class: "track" }, el("span", { class: "fill", style: `display:block;width:${(o.p / dist[0].p) * 100}%` })),
+        el("span", { class: "p", text: `${o.n} / ${SAMPLES}` }))));
+      barsBox.append(box);
+      info.innerHTML = `Step ${path.length + 1}. <b>Click a bar</b> to append that word, then ask again. One answer dominating means the model is sure; a spread means several continuations are plausible.`;
     }
+    const ask = () => LLM.chat({
+      messages: [{ role: "system", content: "You are a text-continuation engine. The user gives you the beginning of a text. Reply with ONLY the single next word (or punctuation mark) that should follow it. No quotes, no explanation." },
+        { role: "user", content: text() }],
+      temperature: 1, max_completion_tokens: 300,
+    });
+    const sample = H.action(`Ask for the next word (${SAMPLES} samples)`, async () => {
+      const res = await LLM.pool(Array.from({ length: SAMPLES }, () => ask), SAMPLES);
+      const words = res.filter((r) => r.ok).map((r) => (r.value.content.trim().split(/\s+/)[0] || "").replace(/^["“]|["”]$/g, "")).filter(Boolean);
+      if (!words.length) throw res.find((r) => !r.ok)?.error || new Error("No answer came back.");
+      const counts = {};
+      words.forEach((w) => (counts[w] = (counts[w] || 0) + 1));
+      dist = Object.entries(counts).map(([t, n]) => ({ t, n, p: n / words.length })).sort((a, b) => b.n - a.n);
+      paint();
+    }, { need: () => (ta.value.trim() ? null : "Write the beginning of a sentence first.") });
+    function pick(w) { path.push(glue(w)); dist = null; paint(); sample.trigger(); }
+    ta.addEventListener("input", () => { path = []; dist = null; paint(); });
     root.append(el("div", { class: "w" },
-      H.hint("This is what the model 'sees' at each step: a ranked list of possible next tokens. Build the sentence by clicking, or let it run."),
-      textBox, H.lab("Next-token probabilities"), barsBox, info,
+      H.live(),
+      H.hint("Write the beginning of a sentence. The model is asked for its next word several times, at temperature 1: the bars show how often each word came out. Pick one and keep going, one word at a time."),
+      ta, sample.node, textBox, H.lab("Next-word candidates"), barsBox, info,
       el("div", { class: "row" },
-        el("button", { class: "btn small", type: "button", text: "Pick the top token", onclick: () => { const o = options(); if (o) { path.push(o[0].t); paint(); } } }),
-        el("button", { class: "btn small", type: "button", text: "Sample one (dice roll)", onclick: () => { const o = options(); if (o) { path.push(o[H.pick(o.map((x) => x.p), rnd())].t); paint(); } } }),
-        el("button", { class: "btn small", type: "button", text: "Reset", onclick: () => { path = []; paint(); } })),
-      H.hint("Notice: the model has no idea when your meeting really is. ' Thursday' wins because it is the most plausible continuation, not because it is true.")));
+        el("button", { class: "btn small", type: "button", text: "Pick the top word", onclick: () => dist && pick(dist[0].t) }),
+        el("button", { class: "btn small", type: "button", text: "Reset", onclick: () => { path = []; dist = null; paint(); } })),
+      H.hint("<span class=\"sim\">Estimated</span> This API doesn't expose the model's internal probabilities, so we estimate them by sampling. A real model scores all ~200,000 tokens of its vocabulary at every step; it works on tokens, which are often pieces of words. Notice that the model has no idea what's true: it picks what is <b>plausible</b>.")));
     paint();
   },
 });
@@ -202,12 +203,6 @@ DAYS.push({
 });
 
 /* ---------------- Day 4 · System prompt ---------------- */
-const SYS = [
-  ["none", "No system prompt", "", "Here's a summary of this quarter's results:\n\nRevenue reached €4.2M, up 12% compared to last quarter, which is a solid performance. The company also signed 2 new enterprise clients, which should support future growth. However, churn increased to 3.1%, up from 2.4% last quarter, which may be worth monitoring. Overall, the quarter shows healthy growth with some areas to watch."],
-  ["cfo", "CFO assistant", "You assist the CFO. Be concise. Bullet points only. Lead with risks, then wins. Quantify everything. No filler.", "• ⚠️ Churn up 0.7 pt (2.4% → 3.1%): at current revenue, ≈ €29K MRR at risk per quarter if the trend holds. Needs root-cause analysis.\n• ✅ Revenue €4.2M, +12% QoQ.\n• ✅ 2 new enterprise logos: check whether they offset the churn in net revenue retention."],
-  ["coach", "Coach for a junior team", "You explain business results to a junior team. Friendly, encouraging, explain every term you use, one short example.", "Great news first: we earned €4.2M this quarter, 12% more than last quarter. 🎉 We also won 2 big ‘enterprise’ clients (large companies with bigger contracts).\n\nOne thing to watch: ‘churn’ (the share of customers who leave) went from 2.4% to 3.1%. Think of a gym: if more members cancel each month, you need more new sign-ups just to stay level. Let's find out why customers are leaving!"],
-  ["json", "JSON for a dashboard", 'Answer only with JSON: {"headline": string, "wins": string[], "risks": string[]}. No prose.', '{\n  "headline": "Revenue +12% to €4.2M, churn rising",\n  "wins": ["Revenue €4.2M (+12% QoQ)", "2 new enterprise clients"],\n  "risks": ["Churn 3.1% vs 2.4% last quarter"]\n}'],
-];
 DAYS.push({
   n: 4, slug: "system-prompt", title: "The system prompt",
   tagline: "The standing instructions the model reads before your first word. Set them once, benefit in every conversation.",
@@ -222,22 +217,22 @@ DAYS.push({
   takeaway: "Set the frame once, reuse it everywhere.",
   notebook: { title: "Messages, roles and chat templates", part1: "build message lists by hand and render them into the raw text a model actually receives (a chat template), special tokens included.", part2: "run a small instruct model (Qwen2.5-0.5B) with different system prompts on the same question and compare." },
   widget(root) {
-    const stack = el("div", { class: "steps" });
-    let cur = "none";
-    const user = "Summarize this quarter: revenue €4.2M (+12% QoQ), churn 3.1% (was 2.4%), 2 new enterprise clients.";
-    const paint = () => {
-      const s = SYS.find((x) => x[0] === cur);
-      stack.innerHTML = "";
-      stack.append(
-        el("div", { class: "step sys" }, el("span", { class: "k", style: "color:var(--muted)", text: "system" }), s[2] ? s[2] : el("i", { style: "color:var(--muted)", text: "(empty: generic default behaviour)" })),
-        el("div", { class: "step" }, el("span", { class: "k", style: "color:var(--blue)", text: "user" }), user),
-        el("div", { class: "step" }, el("span", { class: "k", style: "color:var(--accent)", text: "assistant" }), el("pre", { style: "background:transparent;padding:0;font-family:var(--sans);font-size:14px", text: s[3] })));
-    };
+    const sys = H.prompt({ rows: 3, placeholder: "System prompt, e.g. “You assist the CFO. Be concise. Bullet points only. Lead with risks, then wins.”", onSubmit: () => run.trigger() });
+    const user = H.prompt({ rows: 3, placeholder: "Your message, e.g. “Summarize this quarter: revenue €4.2M (+12%), churn 3.1% (was 2.4%), 2 new enterprise clients.”", onSubmit: () => run.trigger() });
+    const out = el("div", { class: "cols" });
+    const column = (title, s, answer) => el("div", {}, H.lab(title), el("div", { class: "steps" },
+      el("div", { class: "step sys" }, el("span", { class: "k", style: "color:var(--muted)", text: "system" }), s ? s : el("i", { style: "color:var(--muted)", text: "(empty: generic default behaviour)" })),
+      el("div", { class: "step" }, el("span", { class: "k", style: "color:var(--blue)", text: "assistant" }), H.reply(answer, "margin:6px 0 0;font-size:14px"))));
+    const run = H.action("Send to both", async () => {
+      const call = (messages) => LLM.chat({ messages, temperature: 0.6, max_completion_tokens: 1200 });
+      const [a, b] = await Promise.all([call([{ role: "user", content: user.value }]), call([{ role: "system", content: sys.value }, { role: "user", content: user.value }])]);
+      out.replaceChildren(column("Without a system prompt", "", a.content), column("With your system prompt", sys.value, b.content));
+    }, { need: () => (!sys.value.trim() ? "Write a system prompt first." : !user.value.trim() ? "Write a user message first." : null) });
     root.append(el("div", { class: "w" },
-      H.hint("Same user message, same model. Only the system prompt changes. Pick one and read the answer."),
-      H.seg(SYS.map((s) => [s[0], s[1]]), cur, (v) => { cur = v; paint(); }).node, stack,
-      H.hint("Answers are pre-written examples of typical behaviour. Try it for real: create a Claude Project, put one of these lines in its instructions, and ask the same question.")));
-    paint();
+      H.live(),
+      H.hint("Write a system prompt and a user message. The same message is sent twice to the same model: once bare, once with your system prompt on top. Compare the answers."),
+      H.lab("System prompt"), sys, H.lab("User message"), user, run.node, out,
+      H.hint("Try a persona, a format (“answer only in JSON”), a tone, or a rule (“never give prices”). Then do it for real: put it in a Claude Project's instructions.")));
   },
 });
 
@@ -257,32 +252,40 @@ DAYS.push({
   takeaway: "Low temperature for reliability, higher for variety, and top-p to keep the nonsense out.",
   notebook: { title: "Sampling from scratch", part1: "implement softmax with temperature, top-k and top-p sampling in NumPy, then sample 1,000 times to see the distributions move.", part2: "generate the same sentence with GPT-2 at different temperatures and top-p values, with a fixed random seed." },
   widget(root) {
-    let T = 1, P = 1, seed = 1;
-    const barsBox = el("div"), stats = el("div", { class: "stats" }), samples = el("div", { class: "out", style: "font-size:14px" });
+    const RUNS = 5;
+    let T = 1, P = 1;
+    const ta = H.prompt({ rows: 2, placeholder: "A prompt with many possible answers, e.g. “Suggest a name for our new coffee shop. Answer with the name only.”", onSubmit: () => run.trigger() });
+    const results = el("div"), rstats = el("div", { class: "stats" }), barsBox = el("div"), stats = el("div", { class: "stats" });
     const tS = H.slider({ label: "Temperature", min: 0, max: 2, step: 0.05, value: T, fmt: (v) => v.toFixed(2), onInput: (v) => { T = v; paint(); } });
     const pS = H.slider({ label: "Top-p", min: 0.1, max: 1, step: 0.01, value: P, fmt: (v) => v.toFixed(2), onInput: (v) => { P = v; paint(); } });
-    const dist = () => {
+    const run = H.action(`Run it ${RUNS} times`, async () => {
+      const t = T, p = P;
+      const res = await LLM.pool(Array.from({ length: RUNS }, () => () => LLM.chat({ messages: [{ role: "user", content: ta.value }], temperature: t, top_p: p, max_completion_tokens: 600 })), RUNS);
+      const answers = res.map((r) => (r.ok ? r.value.content.trim() : null));
+      if (!answers.some((a) => a != null)) throw res[0].error;
+      results.replaceChildren(H.lab(`${RUNS} runs of the same prompt · temperature ${t.toFixed(2)} · top-p ${p.toFixed(2)}`),
+        el("div", { class: "steps" }, ...answers.map((a, i) => el("div", { class: "step" }, el("span", { class: "k", style: "color:var(--muted)", text: `Run ${i + 1}` }), a == null ? el("i", { class: "bad", text: "failed" }) : el("span", { style: "white-space:pre-wrap", text: a })))));
+      const ok = answers.filter((a) => a != null), distinct = new Set(ok.map((a) => a.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").trim())).size;
+      rstats.replaceChildren(H.stat("Distinct answers", `${distinct} / ${ok.length}`), H.stat("Temperature", t.toFixed(2)), H.stat("Top-p", p.toFixed(2)));
+    }, { need: () => (ta.value.trim() ? null : "Write a prompt first.") });
+    // Illustration: how the two dials reshape a toy distribution (same dials as the live runs).
+    function paint() {
       const probs = T === 0 ? NAMES.map((_, i) => (i === 0 ? 1 : 0)) : H.softmax(NAMES.map((n) => n[1]), T);
       let c = 0; const keep = probs.map((p) => { const k = c < P - 1e-9; c += p; return k; });
-      const z = probs.reduce((a, p, i) => a + (keep[i] ? p : 0), 0);
-      return { probs, keep, final: probs.map((p, i) => (keep[i] ? p / z : 0)) };
-    };
-    function paint() {
-      const { probs, keep, final } = dist();
+      const z = probs.reduce((a, p, i) => a + (keep[i] ? p : 0), 0), final = probs.map((p, i) => (keep[i] ? p / z : 0));
       H.bars(barsBox, NAMES.map((n, i) => ({ label: n[0], p: final[i] || probs[i], cls: keep[i] ? "" : "dim" })), { scale: 1 });
-      const r = H.rng(seed), counts = {};
-      const draws = Array.from({ length: 20 }, () => NAMES[H.pick(final, r())][0]);
-      draws.forEach((d) => (counts[d] = (counts[d] || 0) + 1));
-      samples.innerHTML = "";
-      samples.append(el("div", { class: "lab", style: "margin-top:0", text: "20 runs of the same prompt" }), ...Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => el("span", { class: "tok", style: "background:var(--paper-2);font-family:var(--sans);font-size:14px;margin:3px", text: `${k} ×${v}` })));
-      stats.innerHTML = "";
-      stats.append(H.stat("Tokens in play", keep.filter(Boolean).length + " / " + NAMES.length), H.stat("Top choice", H.pct(final[0])), H.stat("Distinct answers / 20", Object.keys(counts).length));
+      stats.replaceChildren(H.stat("Tokens in play", keep.filter(Boolean).length + " / " + NAMES.length), H.stat("Top choice", H.pct(final[0])));
     }
     root.append(el("div", { class: "w" },
-      H.hint("Prompt: <i>“Suggest a name for our new coffee shop:”</i>. Move the dials. Greyed-out candidates are cut by top-p and can never be picked."),
-      el("div", { class: "row" }, ...[["Extraction", 0, 1], ["Default", 1, 1], ["Brainstorm", 1.3, 0.95], ["Chaos", 2, 1]].map(([k, t, p]) => el("button", { class: "btn small", type: "button", text: k, onclick: () => { tS.set(t); pS.set(p); } })),
-        el("button", { class: "btn small", type: "button", text: "🎲 New dice rolls", onclick: () => { seed++; paint(); } })),
-      el("div", { class: "row" }, tS.node, pS.node), barsBox, stats, samples));
+      H.live(),
+      H.hint("Write a prompt with many possible answers, set the two dials, and run it several times. Compare temperature 0 with 1.5: how many different answers do you get?"),
+      ta,
+      el("div", { class: "row" }, ...[["Extraction", 0, 1], ["Default", 1, 1], ["Brainstorm", 1.3, 0.95], ["Chaos", 2, 1]].map(([k, t, p]) => el("button", { class: "btn small", type: "button", text: k, onclick: () => { tS.set(t); pS.set(p); } }))),
+      el("div", { class: "row" }, tS.node, pS.node), run.node, rstats, results,
+      H.lab("Under the hood: what the dials do to the next-token probabilities"),
+      H.hint("<span class=\"sim\">Illustration</span> A toy distribution of coffee-shop names, reshaped by the same dials. Greyed-out candidates are cut by top-p and can never be picked. The API doesn't expose the real probabilities."),
+      barsBox, stats,
+      H.hint("At very high temperature a reasoning model can drift into odd text: that's the long tail being sampled.")));
     paint();
   },
 });
@@ -307,6 +310,19 @@ DAYS.push({
   takeaway: "Perplexity is the model's surprise, in one number: watch it whenever you change or compress a model.",
   notebook: { title: "Compute perplexity by hand, then on GPT-2", part1: "compute perplexity from token probabilities, and compare a bigram model on in-domain vs out-of-domain text.", part2: "measure GPT-2's perplexity on a normal sentence, a shuffled one and a technical one, and see why the number moves." },
   widget(root) {
+    // ---- Live part: the same opening, continued at a low and at your temperature ----
+    let LT = 1.6;
+    const ta = H.prompt({ rows: 2, placeholder: "The opening of a text, e.g. “The best way to start a Monday morning is”", onSubmit: () => run.trigger() });
+    const liveOut = el("div", { class: "cols" });
+    const lS = H.slider({ label: "Your temperature", min: 0, max: 2, step: 0.05, value: LT, fmt: (v) => v.toFixed(2), onInput: (v) => { LT = v; } });
+    const cont = (t) => LLM.chat({ messages: [{ role: "system", content: "Continue the user's text with one or two sentences. Output only the continuation, nothing else." }, { role: "user", content: ta.value }], temperature: t, max_completion_tokens: 700 });
+    const run = H.action("Continue it twice", async () => {
+      const t = LT, [a, b] = await LLM.pool([() => cont(0.2), () => cont(t)], 2);
+      const col = (label, r) => el("div", {}, H.lab(label), r.ok ? H.reply(ta.value.trim() + " " + r.value.content.trim(), "font-size:15px") : el("span", { class: "pill bad", text: r.error.message }));
+      liveOut.replaceChildren(col("Temperature 0.20: low surprise", a), col(`Temperature ${t.toFixed(2)}`, b));
+    }, { need: () => (ta.value.trim() ? null : "Write the opening of a text first.") });
+
+    // ---- Simulation: perplexity computed from known probabilities ----
     let T = 0.7, focus = 0, seed = 3;
     const sorted = SLOTS.map((s) => s.c);
     const base = sorted.map((c) => H.softmax(c.map((x) => x[1]), 1));
@@ -337,6 +353,11 @@ DAYS.push({
       verdict.append(ppl < 2.5 ? el("span", { class: "good", text: "Low perplexity: sensible, predictable text." }) : ppl < 6 ? el("span", { style: "color:#7a5a10", text: "Medium: still coherent, more creative choices." }) : ppl < 14 ? el("span", { class: "bad", text: "High: the text is drifting away from common sense." }) : el("span", { class: "bad", text: "Very high: the model is producing nonsense from its own point of view." }));
     }
     root.append(el("div", { class: "w" },
+      H.live(),
+      H.hint("Write the opening of a text. The model continues it twice: at a low temperature, and at yours. Push yours high and see the text drift from the obvious to the odd: that drift is what perplexity puts a number on."),
+      ta, el("div", { class: "row" }, lS.node), run.node, liveOut,
+      H.lab("Measuring the surprise: perplexity"),
+      H.hint("<span class=\"sim\">Simulation</span> Perplexity needs the model's probability for every token, which this API doesn't expose. So here the probabilities are known in advance, and perplexity is computed live from them."),
       H.hint("Slide the temperature to the right: the sampled tokens drift from the obvious to the absurd, and the perplexity of the resulting sentence (measured by the original model) climbs. Colours show the model's surprise at each pick: green = expected, red = shocked."),
       el("div", { class: "row" }, tS.node), textBox, verdict, stats,
       el("div", { class: "row" }, el("span", { style: "font-size:13px;font-weight:600", text: "Show candidates for" }), segF.node, el("button", { class: "btn small", type: "button", text: "🎲 New dice rolls", onclick: () => { seed++; reroll(); paint(); } })),

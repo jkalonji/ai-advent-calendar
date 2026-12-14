@@ -56,6 +56,37 @@ const H = {
     }
     container.append(box);
   },
+  // ---- Live-model helpers ----
+  // A prompt box. Ctrl/Cmd+Enter calls onSubmit.
+  prompt({ placeholder = "", rows = 3, value = "", onSubmit } = {}) {
+    const ta = H.el("textarea", { rows, placeholder, class: "prompt" });
+    ta.value = value;
+    ta.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && onSubmit) { e.preventDefault(); onSubmit(); } });
+    return ta;
+  },
+  // A button that runs an async job, shows a busy state, and reports errors next to itself.
+  // need: optional () => string|null — a reason to refuse (e.g. "Write a prompt first").
+  action(label, job, { primary = true, need } = {}) {
+    const btn = H.el("button", { class: "btn" + (primary ? " primary" : ""), type: "button", text: label });
+    const err = H.el("span", { class: "llm-err", role: "status" });
+    let busy = false;
+    const trigger = async () => {
+      if (busy) return;
+      err.textContent = "";
+      const why = need && need();
+      if (why) { err.textContent = why; return; }
+      busy = true; btn.disabled = true; btn.classList.add("busy"); btn.textContent = "Thinking…";
+      try { await job(); } catch (e) { err.textContent = e.message || String(e); console.error(e); }
+      finally { busy = false; btn.disabled = false; btn.classList.remove("busy"); btn.textContent = label; }
+    };
+    btn.addEventListener("click", trigger);
+    return { node: H.el("div", { class: "row llm-row" }, btn, err), trigger, err };
+  },
+  // Model text, always rendered as text (never as HTML).
+  reply(text, extra = "") { return H.el("div", { class: "out reply", style: extra, text: text || "(empty answer)" }); },
+  live() { return H.el("span", { class: "live", title: "Answers come from a real model, called live", text: `● Live · ${window.LLM ? LLM.MODEL : "model"}` }); },
+  // Parse JSON from a model answer, tolerating a ```json fence.
+  parseJSON(s) { return JSON.parse(String(s).trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "")); },
   stat(k, n) { return H.el("div", { class: "stat" }, H.el("span", { class: "k", text: k }), H.el("span", { class: "n", text: n })); },
   pct(p) { return p >= 0.995 ? "100%" : p < 0.001 ? "<0.1%" : (p * 100).toFixed(p < 0.1 ? 1 : 0) + "%"; },
   softmax(logits, T = 1) {

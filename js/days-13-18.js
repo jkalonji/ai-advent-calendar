@@ -10,7 +10,6 @@ function calc(expr) {
   const add = () => { let v = mul(); while (t[i] === "+" || t[i] === "-") { const op = t[i++], r = mul(); v = op === "+" ? v + r : v - r; } return v; };
   return Math.round(add() * 100) / 100;
 }
-const eur = (x) => "€" + x.toLocaleString("en", { maximumFractionDigits: 2 });
 
 /* ---------------- Day 13 · Tool calling ---------------- */
 function workingDays(a, b) { let n = 0; const d = new Date(a); while (true) { d.setDate(d.getDate() + 1); if (d >= b) break; const w = d.getDay(); if (w && w < 6) n++; } return n; }
@@ -33,56 +32,52 @@ DAYS.push({
   takeaway: "The model chooses the tool and the arguments; your code does the work.",
   notebook: { title: "A tool-calling loop from scratch", part1: "define tools with JSON schemas, parse a model's tool-call message, dispatch to Python functions and feed results back, with a scripted 'model'.", part2: "let a small instruct model (Qwen2.5) pick tools through its chat template and run the full loop." },
   widget(root) {
-    let scen = 0, step = 99, amount = 2350, rate = 18;
-    const box = el("div");
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const iso = (d) => d.toISOString().slice(0, 10);
-    let xmas = new Date(today.getFullYear(), 11, 25); if (xmas <= today) xmas = new Date(today.getFullYear() + 1, 11, 25);
-    const SC = [
-      { name: "VAT on an invoice", user: () => `What's the ${rate}% VAT on a €${amount.toLocaleString("en")} invoice, and the total?`,
-        calls: () => [["calculate", { expression: `${amount} * ${rate / 100}` }], ["calculate", { expression: `${amount} * ${1 + rate / 100}` }]],
-        run: (c) => calc(c[1].expression), final: (r) => `VAT is ${eur(r[0])}, so the total is ${eur(r[1])}.` },
-      { name: "Working days", user: () => "How many working days are left until Christmas?",
-        calls: () => [["working_days_between", { start: iso(today), end: iso(xmas) }]], run: () => workingDays(today, xmas), final: (r) => `There are ${r[0]} working days (Mon–Fri) left before December 25, not counting public holidays.` },
-      { name: "Weather", user: () => "Do I need an umbrella in Lyon tomorrow?",
-        calls: () => [["get_weather", { city: "Lyon", date: "tomorrow" }]], run: () => ({ forecast: "rain", chance_of_rain: 0.8, temp_c: 7, note: "demo data" }), final: () => "Yes: rain is expected in Lyon tomorrow (80% chance, around 7°C). Take an umbrella." },
-      { name: "No tool needed", user: () => "Write a three-line poem about Monday mornings.", calls: () => [], run: () => null, final: () => "Monday light returns,\ncoffee steaming by the screen,\ninbox, one by one." },
-    ];
-    function paint() {
-      const s = SC[scen], calls = s.calls(), results = calls.map((c) => s.run(c));
-      const stages = [
-        el("div", { class: "step" }, el("span", { class: "k", style: "color:var(--blue)", text: "1 · User" }), s.user(), el("div", { style: "font-size:12px;color:var(--muted);margin-top:4px", text: `+ ${TOOLS.length} tool definitions sent with the message` })),
-        calls.length ? el("div", { class: "step act" }, el("span", { class: "k", text: "2 · Model → tool call" }), "The model replies with a structured request instead of text:", el("pre", { text: J(calls.map(([name, input], i) => ({ type: "tool_use", id: "call_" + (i + 1), name, input }))) }))
-          : el("div", { class: "step act" }, el("span", { class: "k", text: "2 · Model" }), "No tool helps here, so the model answers directly (stop reason: end of turn)."),
-        calls.length ? el("div", { class: "step obs" }, el("span", { class: "k", text: "3 · Your app runs it" }), el("pre", { text: calls.map((c, i) => `${c[0]}(${J(c[1]).replace(/\n\s*/g, " ")})\n→ ${J(results[i])}`).join("\n\n") })) : null,
-        calls.length ? el("div", { class: "step obs" }, el("span", { class: "k", text: "4 · Results go back to the model" }), el("pre", { text: J(calls.map((_, i) => ({ type: "tool_result", tool_use_id: "call_" + (i + 1), content: results[i] }))) })) : null,
-        el("div", { class: "step ans" }, el("span", { class: "k", text: calls.length ? "5 · Final answer" : "3 · Final answer" }), el("div", { style: "white-space:pre-line", text: s.final(results) })),
-      ].filter(Boolean);
-      box.innerHTML = "";
-      box.append(el("div", { class: "steps" }, ...stages.slice(0, step)));
-      if (step < stages.length) box.append(el("button", { class: "btn small primary", type: "button", text: "Next step →", onclick: () => { step++; paint(); } }));
-      const vat = el("div", { class: "row", style: scen === 0 ? "" : "display:none" }, H.slider({ label: "Invoice amount (€)", min: 100, max: 10000, step: 50, value: amount, onInput: (v) => { amount = v; paint(); } }).node, H.slider({ label: "VAT rate", min: 0, max: 25, step: 0.5, value: rate, fmt: (v) => v + "%", onInput: (v) => { rate = v; paint(); } }).node);
-      ctrl.replaceChildren(vat);
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const FUNCS = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+    const hash = (s) => [...String(s).toLowerCase()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+    // The "app side": real code for calculate and working days, demo data for the weather.
+    function runTool(name, args) {
+      if (name === "calculate") { const v = calc(String(args.expression || "")); return Number.isFinite(v) ? v : { error: "could not evaluate this expression" }; }
+      if (name === "working_days_between") { const a = new Date(args.start), b = new Date(args.end); return isNaN(a) || isNaN(b) ? { error: "dates must be YYYY-MM-DD" } : workingDays(a, b); }
+      if (name === "get_weather") { const h = hash(String(args.city) + (args.date || "")), f = ["sunny", "cloudy", "rain", "showers", "windy", "snow"][h % 6]; return { city: args.city, date: args.date || "today", forecast: f, chance_of_rain: /rain|showers|snow/.test(f) ? 0.6 + (h % 4) / 10 : (h % 3) / 10, temp_c: (h % 15) - 2, note: "demo data, not a real forecast" }; }
+      return { error: `unknown tool ${name}` };
     }
-    const ctrl = el("div");
+    const ta = H.prompt({ rows: 2, placeholder: "Ask something, e.g. “What's the 20% VAT on a €2,350 invoice, and the total?”, “How many working days until Christmas?”, “Do I need an umbrella in Lyon tomorrow?” or a poem", onSubmit: () => run.trigger() });
+    const box = el("div", { class: "steps" }), stats = el("div", { class: "stats" });
+    const step = (cls, k, ...kids) => { const n = el("div", { class: "step " + cls }, el("span", { class: "k", text: k }), ...kids); box.append(n); return n; };
+    const run = H.action("Send", async () => {
+      box.innerHTML = ""; stats.innerHTML = "";
+      const messages = [{ role: "system", content: `You are a helpful assistant with tools. Use a tool whenever it gives a more reliable answer than guessing. Today is ${iso(today)}.` }, { role: "user", content: ta.value }];
+      step("", "User", ta.value, el("div", { style: "font-size:12px;color:var(--muted);margin-top:4px", text: `+ ${TOOLS.length} tool definitions sent with the message` }));
+      let calls = 0, modelCalls = 0, n = 1;
+      for (let turn = 0; turn < 6; turn++) {
+        const r = await LLM.chat({ messages, tools: FUNCS, temperature: 0.3, max_completion_tokens: 1200 });
+        modelCalls++;
+        if (!r.tool_calls.length) { step("ans", "Final answer", el("div", { style: "white-space:pre-wrap", text: r.content || "(empty)" })); break; }
+        messages.push({ role: "assistant", content: r.content || "", tool_calls: r.tool_calls });
+        step("act", `${++n} · Model → tool call`, "The model replies with a structured request instead of text:", el("pre", { text: JSON.stringify(r.tool_calls.map((c) => ({ id: c.id, name: c.function.name, arguments: c.function.arguments })), null, 2) }));
+        for (const c of r.tool_calls) {
+          let args = {}; try { args = JSON.parse(c.function.arguments || "{}"); } catch {}
+          const result = runTool(c.function.name, args); calls++;
+          step("obs", `${++n} · Your app runs it`, el("pre", { text: `${c.function.name}(${JSON.stringify(args)})\n→ ${JSON.stringify(result)}` }));
+          messages.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(result) });
+        }
+        step("obs", `${++n} · Results go back to the model`, "…and the model is called again with them.");
+      }
+      stats.append(H.stat("Tool calls", calls), H.stat("Model calls", modelCalls));
+    }, { need: () => (ta.value.trim() ? null : "Write a request first.") });
     root.append(el("div", { class: "w" },
-      H.hint("Pick a request and step through the exchange. The calculations and dates are computed for real by the 'app' side; only the model's decisions are scripted."),
-      el("div", { class: "row" }, H.seg(SC.map((s, i) => [i, s.name]), 0, (v) => { scen = v; step = 1; paint(); }).node, el("button", { class: "btn small", type: "button", text: "Show all steps", onclick: () => { step = 99; paint(); } })),
-      ctrl, box,
-      el("details", { style: "margin-top:12px" }, el("summary", { style: "cursor:pointer;font-weight:600;font-size:14px", text: "See the tool definitions the model receives" }), el("div", { class: "out mono", style: "font-size:12px", text: J(TOOLS) }))));
-    step = 99; paint();
+      H.live(),
+      H.hint("Ask anything. The model receives 3 tools (a calculator, a working-days counter and a weather service) and decides on its own whether to call one, which one, and with which arguments. Your browser plays the app: it runs the tools for real and sends the results back."),
+      ta, run.node, box, stats,
+      el("details", { style: "margin-top:12px" }, el("summary", { style: "cursor:pointer;font-weight:600;font-size:14px", text: "See the tool definitions the model receives" }), el("div", { class: "out mono", style: "font-size:12px", text: J(TOOLS) })),
+      H.hint("The weather tool returns demo data, not a real forecast. Try a request that needs no tool, and one that needs two.")));
   },
 });
 
 /* ---------------- Day 14 · Agent ---------------- */
-const TRACE = [
-  ["think", "I need the list of chair suppliers first."], ["act", 'search_suppliers(product="desk chair")'], ["obs", "ErgoPlus, SeatCo, OfficeLine"],
-  ["think", "Get a quote for 500 units from each."], ["act", 'get_quote("ErgoPlus", qty=500)'], ["obs", "€89 / unit · delivery 3 weeks"],
-  ["act", 'get_quote("SeatCo", qty=500)'], ["obs", "€74 / unit · ⚠️ minimum order: 1,000 units"],
-  ["think", "SeatCo is cheapest but its minimum is 1,000 units: not valid for 500. Check the last one."], ["act", 'get_quote("OfficeLine", qty=500)'], ["obs", "€81 / unit · delivery 2 weeks"],
-  ["think", "Valid quotes: OfficeLine €81 < ErgoPlus €89. Total 500 × €81 = €40,500. Draft the email."], ["act", 'draft_email(to="OfficeLine", subject="Order: 500 desk chairs")'], ["obs", "Draft saved, not sent (waiting for your review)"],
-  ["ans", "Cheapest valid option: OfficeLine at €81/unit (€40,500 total, 2-week delivery). SeatCo is cheaper (€74) but requires 1,000 units minimum. The order email is drafted for your review."],
-];
+
 DAYS.push({
   n: 14, slug: "agents", title: "What is an agent?",
   tagline: "Everyone wants agents. Here's what one actually is: a model, some tools, and a loop.",
@@ -98,35 +93,66 @@ DAYS.push({
   notebook: { title: "Write an agent loop (ReAct) yourself", part1: "build the think → act → observe loop around a scripted policy and mock tools, with a step limit and a stop condition.", part2: "plug in a small instruct model as the brain, and watch where a small model struggles to stay on track." },
   widget(root) {
     let mode = "agent", maxSteps = 8;
-    const box = el("div"), stats = el("div", { class: "stats" });
-    function paint() {
-      box.innerHTML = ""; stats.innerHTML = "";
-      if (mode === "workflow") {
-        box.append(el("div", { class: "steps" },
-          el("div", { class: "step sys" }, el("b", { text: "Workflow written in advance: " }), "1) get all quotes for 500 → 2) pick the lowest price → 3) draft the email"),
-          el("div", { class: "step obs" }, el("span", { class: "k", text: "Step 1" }), "ErgoPlus €89 · SeatCo €74 (min. 1,000 units) · OfficeLine €81"),
-          el("div", { class: "step obs" }, el("span", { class: "k", text: "Step 2" }), "Lowest price → SeatCo, €74"),
-          el("div", { class: "step ans" }, el("span", { class: "k", text: "Result" }), "Order email drafted to SeatCo for 500 chairs.")),
-          el("span", { class: "pill bad", text: "Wrong: SeatCo won't sell 500 units. The fixed steps couldn't react to the condition." }));
-        stats.append(H.stat("Model calls", 3), H.stat("Predictable", "Yes"), H.stat("Adapts", "No"));
-        return;
-      }
-      const actions = TRACE.filter((t) => t[0] === "act").length;
-      let used = 0; const shown = [];
-      for (const t of TRACE) { if (t[0] === "act") { if (used >= maxSteps) break; used++; } shown.push(t); }
-      const done = shown.length === TRACE.length;
-      box.append(el("div", { class: "steps" }, ...shown.map(([k, v]) => el("div", { class: "step " + k }, el("span", { class: "k", text: { think: "Think", act: "Act", obs: "Observe", ans: "Answer" }[k] }), v))));
-      if (!done) box.append(el("div", { class: "step", style: "border-color:var(--red)" }, el("span", { class: "k bad", text: "Stopped" }), `Step limit reached (${maxSteps} tool calls). The agent returns what it has so far: an unfinished task.`));
-      else box.append(el("span", { class: "pill good", text: "Goal reached: the agent noticed the minimum order and changed course" }));
-      stats.append(H.stat("Tool calls", Math.min(maxSteps, actions)), H.stat("Model calls", Math.min(maxSteps, actions) + (done ? 1 : 0)), H.stat("Adapts", "Yes"));
+    const SUPPLIERS = { ErgoPlus: { price: 89, min: 1, days: 21 }, SeatCo: { price: 74, min: 1000, days: 10 }, OfficeLine: { price: 81, min: 1, days: 14 } };
+    const FUNCS = [
+      { type: "function", function: { name: "search_suppliers", description: "List the approved suppliers for a product.", parameters: { type: "object", properties: { product: { type: "string" } }, required: ["product"] } } },
+      { type: "function", function: { name: "get_quote", description: "Get a supplier's unit price, minimum order and delivery time for a quantity.", parameters: { type: "object", properties: { supplier: { type: "string" }, quantity: { type: "integer" } }, required: ["supplier", "quantity"] } } },
+      { type: "function", function: { name: "draft_email", description: "Save an email draft for the user to review. Does not send it.", parameters: { type: "object", properties: { to: { type: "string" }, subject: { type: "string" }, body: { type: "string" } }, required: ["to", "subject", "body"] } } },
+    ];
+    function runTool(name, a) {
+      if (name === "search_suppliers") return { product: a.product, suppliers: Object.keys(SUPPLIERS) };
+      if (name === "get_quote") { const s = SUPPLIERS[a.supplier]; if (!s) return { error: `unknown supplier ${a.supplier}` }; const q = +a.quantity || 0; return { supplier: a.supplier, unit_price_eur: s.price, total_eur: s.price * q, delivery_days: s.days, minimum_order: s.min, valid_for_this_quantity: q >= s.min }; }
+      if (name === "draft_email") return { status: "Draft saved, not sent (waiting for your review)", to: a.to, subject: a.subject };
+      return { error: `unknown tool ${name}` };
     }
+    const ta = H.prompt({ rows: 2, placeholder: "A goal, e.g. “Find the cheapest supplier for 500 desk chairs and draft the order email.”", onSubmit: () => run.trigger() });
+    const box = el("div", { class: "steps" }), stats = el("div", { class: "stats" }), verdict = el("div");
+    const step = (k, label, ...kids) => box.append(el("div", { class: "step " + k }, el("span", { class: "k", text: label }), ...kids));
+    const show = (name, args) => `${name}(${Object.entries(args).filter(([k]) => k !== "body").map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")})`;
+    function workflow() {
+      const qty = +((ta.value.match(/\d[\d,]*/) || ["500"])[0].replace(/,/g, ""));
+      step("sys", "Workflow", "Steps written in advance: 1) get all quotes → 2) pick the lowest price → 3) draft the email. No model decides anything.");
+      const quotes = Object.keys(SUPPLIERS).map((s) => runTool("get_quote", { supplier: s, quantity: qty }));
+      step("obs", "Step 1", quotes.map((q) => `${q.supplier} €${q.unit_price_eur}${q.minimum_order > 1 ? ` (min. ${q.minimum_order.toLocaleString("en")} units)` : ""}`).join(" · "));
+      const low = quotes.reduce((a, b) => (b.unit_price_eur < a.unit_price_eur ? b : a));
+      step("obs", "Step 2", `Lowest price → ${low.supplier}, €${low.unit_price_eur}`);
+      step("ans", "Result", `Order email drafted to ${low.supplier} for ${qty.toLocaleString("en")} units.`);
+      verdict.replaceChildren(low.valid_for_this_quantity ? el("span", { class: "pill good", text: "Fine this time: the cheapest supplier accepts this quantity" }) : el("span", { class: "pill bad", text: `Wrong: ${low.supplier} won't sell ${qty.toLocaleString("en")} units. The fixed steps couldn't react to the condition.` }));
+      stats.replaceChildren(H.stat("Model calls", 0), H.stat("Predictable", "Yes"), H.stat("Adapts", "No"));
+    }
+    async function agent() {
+      const messages = [{ role: "system", content: "You are a purchasing agent. Reach the user's goal with the tools, one call at a time. Check every condition in the tool results before deciding. When you're done, give a short final answer." }, { role: "user", content: ta.value }];
+      let calls = 0, modelCalls = 0, tokens = 0, done = false;
+      while (calls < maxSteps) {
+        const r = await LLM.chat({ messages, tools: FUNCS, temperature: 0.3, max_completion_tokens: 1500 });
+        modelCalls++; tokens += r.usage.total_tokens || 0;
+        if (r.reasoning) box.append(el("div", { class: "step think" }, el("span", { class: "k", text: "Think" }), el("details", { class: "reasoning", style: "display:inline" }, el("summary", { text: r.reasoning.trim().split(/\s+/).slice(0, 14).join(" ") + "…" }), el("div", { class: "out", text: r.reasoning }))));
+        if (!r.tool_calls.length) { step("ans", "Answer", el("div", { style: "white-space:pre-wrap", text: r.content || "(empty)" })); done = true; break; }
+        messages.push({ role: "assistant", content: r.content || "", tool_calls: r.tool_calls });
+        for (const c of r.tool_calls) {
+          let args = {}; try { args = JSON.parse(c.function.arguments || "{}"); } catch {}
+          const res = calls < maxSteps ? runTool(c.function.name, args) : { error: "step limit reached" };
+          calls++;
+          step("act", "Act", el("code", { text: show(c.function.name, args) }), c.function.name === "draft_email" && args.body ? el("pre", { text: args.body }) : null);
+          step("obs", "Observe", JSON.stringify(res));
+          messages.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(res) });
+        }
+      }
+      if (!done) box.append(el("div", { class: "step", style: "border-color:var(--red)" }, el("span", { class: "k bad", text: "Stopped" }), `Step limit reached (${maxSteps} tool calls). The agent returns what it has so far: an unfinished task.`));
+      verdict.replaceChildren(done ? el("span", { class: "pill good", text: "The agent finished: check whether it noticed SeatCo's minimum order" }) : el("span", { class: "pill bad", text: "Unfinished: raise the step limit" }));
+      stats.replaceChildren(H.stat("Tool calls", Math.min(calls, maxSteps)), H.stat("Model calls", modelCalls), H.stat("Tokens", tokens.toLocaleString("en")));
+    }
+    const run = H.action("Run", async () => { box.innerHTML = ""; verdict.innerHTML = ""; stats.innerHTML = ""; mode === "workflow" ? workflow() : await agent(); }, { need: () => (ta.value.trim() ? null : "Write a goal first.") });
     root.append(el("div", { class: "w" },
-      H.hint("Goal: <i>“Find the cheapest supplier for 500 desk chairs and draft the order email.”</i> One supplier hides a condition. Compare a fixed workflow with an agent, then squeeze the agent's step limit."),
-      el("div", { class: "row" }, H.seg([["workflow", "Workflow"], ["agent", "Agent"]], mode, (v) => { mode = v; paint(); }).node,
-        H.slider({ label: "Agent step limit (max tool calls)", min: 1, max: 8, value: maxSteps, onInput: (v) => { maxSteps = v; paint(); } }).node),
+      H.live(),
+      H.hint("Give a purchasing goal. The agent has 3 tools: search suppliers, get a quote, draft an email. One supplier hides a condition in its quotes. Compare a fixed workflow with a real agent, then squeeze the agent's step limit."),
+      ta,
+      el("div", { class: "row" }, H.seg([["workflow", "Workflow"], ["agent", "Agent"]], mode, (v) => { mode = v; }).node,
+        H.slider({ label: "Agent step limit (max tool calls)", min: 1, max: 10, value: maxSteps, onInput: (v) => { maxSteps = v; } }).node),
+      run.node,
       el("div", { class: "out", style: "font-size:14px;text-align:center" }, "🎯 Goal → ", el("b", { style: "color:var(--blue)", text: "Think" }), " → ", el("b", { class: "bad", text: "Act" }), " → ", el("b", { class: "good", text: "Observe" }), " → done? if not, loop ↺"),
-      box, stats));
-    paint();
+      verdict, stats, box,
+      H.hint("The suppliers and their quotes are demo data; the agent's decisions are the live model's. The workflow is plain code, no model.")));
   },
 });
 
@@ -264,23 +290,33 @@ DAYS.push({
   notebook: { title: "Four memory strategies, side by side", part1: "implement full history, rolling summary, a fact store and retrieval memory, and compare what each puts in the context and at what token cost.", part2: "use a small model to write the rolling summary and to extract facts automatically." },
   widget(root) {
     let st = "summary", n = 5;
-    const ctx = el("div"), checks = el("div"), stats = el("div", { class: "stats" });
+    const memory = (k) => (k === "none" ? "" : k === "full" ? SESSIONS.map(([s, t]) => `${s}: “${t}”`).join("\n") : STRATS[k].ctx(n));
+    const ta = H.prompt({ rows: 2, placeholder: "Today's request, e.g. “Draft the launch plan email to my team.”", onSubmit: () => run.trigger() });
+    const ctx = el("div"), checks = el("div"), stats = el("div", { class: "stats" }), ans = el("div");
     function paint() {
       const S = STRATS[st];
-      ctx.innerHTML = "";
-      ctx.append(el("div", { class: "out mono", style: "font-size:12.5px", text: `[Injected memory]\n${S.ctx(n)}\n\n[User, session ${n + 1}]\nDraft the launch plan email to my team.` }));
-      checks.innerHTML = "";
-      checks.append(el("div", { class: "row" }, ...Object.entries(FACTS).map(([k, f]) => el("span", { class: "pill " + (S.has.includes(k) ? "good" : "bad"), text: (S.has.includes(k) ? "✓ " : "✗ ") + f }))));
+      ctx.replaceChildren(el("div", { class: "out mono", style: "font-size:12.5px", text: `[Injected memory]\n${st === "full" ? `All ${n} past conversations, word for word, e.g.\n` + memory("full") : S.ctx(n)}\n\n[User, session ${n + 1}]\n${ta.value.trim() || "(your request)"}` }));
+      checks.replaceChildren(el("div", { class: "row" }, ...Object.entries(FACTS).map(([k, f]) => el("span", { class: "pill " + (S.has.includes(k) ? "good" : "bad"), text: (S.has.includes(k) ? "✓ " : "✗ ") + f }))));
       const tok = S.tok(n);
-      stats.innerHTML = "";
-      stats.append(H.stat("Memory tokens / message", tok.toLocaleString("en")), H.stat("Facts recalled", `${S.has.length} / 4`), H.stat("Fits a 200K window", tok + 2000 < 200000 ? "Yes" : "No ✗"));
+      stats.replaceChildren(H.stat("Memory tokens / message", tok.toLocaleString("en")), H.stat("Facts recalled", `${S.has.length} / 4`), H.stat("Fits a 200K window", tok + 2000 < 200000 ? "Yes" : "No ✗"));
     }
+    const USED = { role: /marketing/i, date: /march\s*12|12\s*march/i, budget: /40\s?k\b|40[,. ]000|€\s?40/i, style: /^\s*([-•*]|\d+\.)\s/m };
+    const run = H.action("Send with this memory", async () => {
+      const mem = memory(st);
+      const r = await LLM.chat({ messages: [{ role: "system", content: "You are Léa's work assistant." + (mem ? "\n\nWhat you remember from past sessions:\n" + mem : "\n\nYou have no memory of past sessions.") }, { role: "user", content: ta.value }], temperature: 0.5, max_completion_tokens: 1500 });
+      ans.replaceChildren(H.reply(r.content), H.lab("Facts that made it into the answer"),
+        el("div", { class: "row" }, ...Object.entries(FACTS).map(([k, f]) => { const used = USED[k].test(r.content); return el("span", { class: "pill " + (used ? "good" : "bad"), text: (used ? "✓ " : "✗ ") + f }); })));
+    }, { need: () => (ta.value.trim() ? null : "Write a request first.") });
+    ta.addEventListener("input", paint);
     root.append(el("div", { class: "w" },
-      H.hint("Léa has talked to her assistant over several sessions. Today she asks: <i>“Draft the launch plan email to my team.”</i> A good email needs 4 facts from the past. Choose a memory strategy and see what the model gets."),
+      H.live(),
+      H.hint("Léa has talked to her assistant over several sessions. Write her request for today, choose a memory strategy, and send it: the model only knows what that strategy puts back in its context."),
       el("div", { class: "steps", style: "margin-bottom:12px" }, ...SESSIONS.map(([s, t]) => el("div", { class: "step", style: "padding:6px 12px" }, el("b", { style: "color:var(--muted);margin-right:8px", text: s }), t))),
-      H.seg(Object.entries(STRATS).map(([k, v]) => [k, v.name]), st, (v) => { st = v; paint(); }).node,
+      ta,
+      H.seg(Object.entries(STRATS).map(([k, v]) => [k, v.name]), st, (v) => { st = v; ans.innerHTML = ""; paint(); }).node,
       el("div", { class: "row" }, H.slider({ label: "Past sessions (for the full-history cost)", min: 5, max: 300, step: 5, value: n, onInput: (v) => { n = v; paint(); } }).node),
-      stats, H.lab("What the model sees"), ctx, H.lab("Facts available for the email"), checks));
+      stats, H.lab("What the model sees"), ctx, H.lab("Facts available to the model"), checks, run.node, ans,
+      H.hint("“Facts that made it into the answer” is a simple keyword check on the reply.")));
     paint();
   },
 });
