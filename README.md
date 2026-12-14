@@ -5,7 +5,7 @@ By **Jérémie Kalonji**.
 
 👉 Live: https://jkalonji.github.io/ai-advent-calendar/
 
-Each door gives you:
+Each gift gives you:
 - **What it is**: a plain-English definition
 - **Why it matters**: a concrete example from day-to-day work with AI tools
 - **Play with it**: an interactive playground. Most of them take your own prompt and call a real open model (`gpt-oss-120b` on Groq) through a small proxy; days 3, 15, 16, 18 and 21–24 are deterministic simulators
@@ -18,9 +18,9 @@ Each door gives you:
 | 13–20 | Agents | Tool calling · What is an agent? · The harness · MCP · Memory · Multi-agent · Evals · Prompt injection |
 | 21–24 | Under the hood | Fine-tuning & LoRA · Quantization · GPUs, VRAM & KV cache · Local AI (Ollama & vLLM) |
 
-## How the doors open
-Days 1–14 are open from launch. From December 15, one new door opens each day at midnight, Paris time
-(`OPEN_AT_LAUNCH` and `YEAR` in `js/app.js`). Add `?preview=all` to the URL to open every door,
+## How the gifts open
+Days 1–14 are open from launch. From December 15, one new gift opens each day at midnight, Paris time
+(`OPEN_AT_LAUNCH` and `YEAR` in `js/app.js`). Add `?preview=all` to the URL to open every gift,
 and `?day=7` to link straight to a day.
 
 ## Structure

@@ -84,7 +84,10 @@ window.Tree3D = (() => {
         const r = radius(l.y) * 1.03;
         const P = project(r * Math.sin(l.th), l.y, r * Math.cos(l.th));
         const tw = REDUCE ? 0.85 : 0.55 + 0.45 * Math.sin(time * 2.2 + l.tw);
-        ctx.globalAlpha = tw * (1 - 0.75 * d);
+        const a = Math.min(1, 1.6 * tw * (1 - 0.75 * d)); // garland intensity: +60%
+        ctx.globalAlpha = a * 0.22;
+        ctx.beginPath(); ctx.arc(P.x, P.y, 4.2 * P.p * k, 0, TAU); ctx.fill(); // soft halo
+        ctx.globalAlpha = a;
         ctx.beginPath(); ctx.arc(P.x, P.y, 1.7 * P.p * k, 0, TAU); ctx.fill();
       }
     }

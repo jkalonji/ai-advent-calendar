@@ -3,7 +3,7 @@
   const REPO = "jkalonji/ai-advent-calendar"; // change here if you rename the repo
   const BRANCH = "main";
   const YEAR = 2026;
-  const OPEN_AT_LAUNCH = 14; // days 1..14 are open from the start, then one door per day
+  const OPEN_AT_LAUNCH = 14; // days 1..14 are open from the start, then one gift per day
   const ACTS = [
     { name: "Foundations", from: 1, to: 6, color: "#1d3461", soft: "#dfe6f2" },
     { name: "Reliable answers", from: 7, to: 12, color: "#1b4d3e", soft: "#e2eee7" },
@@ -94,7 +94,7 @@
     view.innerHTML = "";
     if (!isOpen(n)) {
       view.append(bar(n), H.el("article", {}, H.el("span", { class: "chip", text: `Day ${n}` }), H.el("h2", { class: "dtitle", text: "Not yet!" }),
-        H.el("p", { class: "tagline", text: `This door opens on December ${n}. Come back then. In the meantime, the open doors are waiting for you.` }),
+        H.el("p", { class: "tagline", text: `This gift opens on December ${n}. Come back then. In the meantime, the open gifts are waiting for you.` }),
         H.el("button", { class: "btn primary", onclick: closeDay, text: "← Back to the calendar" })));
       show(view, n, push);
       return;
