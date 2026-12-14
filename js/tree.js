@@ -35,7 +35,7 @@ window.Tree3D = (() => {
     }
     return out;
   })();
-  const flakes = Array.from({ length: 110 }, (_, i) => ({
+  const flakes = Array.from({ length: 165 }, (_, i) => ({
     th: rand(i + 3) * TAU, r: 0.15 + rand(i + 5) * 0.95, y: rand(i + 11) * 1.4 - 0.3, v: 0.02 + rand(i + 13) * 0.035, s: 0.6 + rand(i + 17),
   }));
   // Day 1 hangs at the bottom, day 24 near the star.
