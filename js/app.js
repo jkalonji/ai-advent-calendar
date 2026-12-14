@@ -5,10 +5,10 @@
   const YEAR = 2026;
   const OPEN_AT_LAUNCH = 14; // days 1..14 are open from the start, then one door per day
   const ACTS = [
-    { name: "Foundations", from: 1, to: 6, color: "#2c4f8a", soft: "#dfe7f5" },
-    { name: "Reliable answers", from: 7, to: 12, color: "#1f5a45", soft: "#dcece4" },
+    { name: "Foundations", from: 1, to: 6, color: "#1d3461", soft: "#dfe6f2" },
+    { name: "Reliable answers", from: 7, to: 12, color: "#1b4d3e", soft: "#e2eee7" },
     { name: "Agents", from: 13, to: 20, color: "#b3263a", soft: "#f6dfe2" },
-    { name: "Under the hood", from: 21, to: 24, color: "#8a5a14", soft: "#f4e6cf" },
+    { name: "Under the hood", from: 21, to: 24, color: "#9a6f12", soft: "#f8eccb" },
   ];
   const ORDER = [7, 15, 1, 22, 10, 18, 3, 24, 12, 5, 20, 9, 14, 2, 17, 8, 23, 11, 6, 19, 4, 13, 21, 16];
   const WIDE = new Set([1, 6, 11, 14, 19, 24]);
