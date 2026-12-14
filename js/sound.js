@@ -1,155 +1,92 @@
-// Santa's sleigh bells for the home page, synthesized with the Web Audio API (no audio files).
-// - ambient: now and then a sleigh passes by, bells shaking in a trotting rhythm, from one side to the other
-// - spinning the tree shakes the bells in rhythm: the faster it turns, the faster and louder
-// Each "shake" (a strap of ~20 bells hit at once, pellets rattling inside) is rendered once at start-up
-// with an OfflineAudioContext, then simply replayed: cheap, even when spinning fast.
-// Browsers only allow sound after a user gesture, so audio starts on the first click, drag or key.
+// Background music on the home page: "Winter's Quiet Hush" (first 53 s), looped with a crossfade,
+// only while the tree is on screen. Web Audio is used instead of <audio loop> so the loop has no gap.
+// Browsers only allow sound after a user gesture, so it starts on the first click, drag or key.
 window.Sound = (() => {
   const KEY = "aiadvent-sound";
+  const SRC = "assets/music.mp3";
+  const VOLUME = 0.45, XFADE = 2.5, FADE = 1.2; // seconds
   const AC = window.AudioContext || window.webkitAudioContext;
-  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   let on = (() => { try { return localStorage.getItem(KEY) !== "off"; } catch { return true; } })();
-  let ctx = null, master = null, shakes = [], active = true, timer = null, acc = 0, lastSpin = 0, rendering = null;
+  let ctx = null, master = null, buffer = null, loading = null, active = true, unlocked = false;
+  let nextAt = 0, timer = null, voices = [];
   const btn = () => document.getElementById("sound");
-  const rnd = (a, b) => a + Math.random() * (b - a);
 
-  // One bell of the strap: slightly detuned partials (the shimmer), a pellet that rattles 3 times,
-  // and a short metallic sizzle.
-  function ringBell(c, dest, noise, t, f, vol, pan) {
-    const out = c.createGain(), p = c.createStereoPanner();
-    p.pan.value = pan; out.connect(p); p.connect(dest);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0, t);
-    let tt = t, a = vol;
-    for (let k = 0; k < 3; k++) { // pellet rattle
-      g.gain.linearRampToValueAtTime(a, tt + 0.002);
-      g.gain.exponentialRampToValueAtTime(a * 0.3, tt + rnd(0.02, 0.035));
-      tt += rnd(0.022, 0.045); a *= 0.55;
-    }
-    g.gain.exponentialRampToValueAtTime(0.0001, tt + rnd(0.45, 0.75));
-    g.connect(out);
-    [[1, 1], [1.006, 0.55], [2.41, 0.42], [3.88, 0.26], [5.62, 0.16]].forEach(([ratio, amp]) => {
-      const o = c.createOscillator(), og = c.createGain();
-      o.frequency.value = f * ratio; og.gain.value = amp;
-      o.connect(og); og.connect(g); o.start(t); o.stop(tt + 0.8);
-    });
-    const n = c.createBufferSource(), hp = c.createBiquadFilter(), ng = c.createGain();
-    n.buffer = noise; hp.type = "highpass"; hp.frequency.value = 5200;
-    ng.gain.setValueAtTime(vol * 0.9, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + rnd(0.07, 0.12));
-    n.connect(hp); hp.connect(ng); ng.connect(out); n.start(t); n.stop(t + 0.15);
-  }
-
-  async function renderShakes() {
-    const sr = ctx.sampleRate, out = [];
-    for (let v = 0; v < 6; v++) {
-      const c = new OAC(2, Math.floor(sr * 1.3), sr);
-      const noise = c.createBuffer(1, Math.floor(sr * 0.15), sr), nd = noise.getChannelData(0);
-      for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-      const bus = c.createGain(); bus.connect(c.destination);
-      const N = 18 + Math.floor(Math.random() * 10);
-      for (let i = 0; i < N; i++) ringBell(c, bus, noise, 0.005 + Math.pow(Math.random(), 2.2) * 0.11, rnd(1700, 4000), rnd(0.06, 0.12), rnd(-0.5, 0.5));
-      const buf = await c.startRendering();
-      let peak = 0; for (let ch = 0; ch < 2; ch++) for (const x of buf.getChannelData(ch)) peak = Math.max(peak, Math.abs(x));
-      if (peak > 0) for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] *= 0.9 / peak; }
-      out.push(buf);
-    }
-    shakes = out;
-  }
-
-  function setup() {
-    if (ctx || !AC || !OAC) return;
+  function load() {
+    if (loading) return loading;
     ctx = new AC();
-    master = ctx.createGain(); master.gain.value = 0.8;
-    // Snowy outdoor space: a convolver fed with a generated, decaying noise impulse.
-    const verb = ctx.createConvolver(), len = Math.floor(ctx.sampleRate * 2.2), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.5); }
-    verb.buffer = ir;
-    const wet = ctx.createGain(); wet.gain.value = 0.22;
-    master.connect(ctx.destination); master.connect(verb); verb.connect(wet); wet.connect(ctx.destination);
-    rendering = renderShakes();
+    master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+    loading = fetch(SRC).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((a) => new Promise((ok, ko) => ctx.decodeAudioData(a, ok, ko)))
+      .then((b) => { buffer = b; })
+      .catch(() => { const b = btn(); if (b) b.hidden = true; });
+    return loading;
   }
 
-  function play(t, vol, pan) {
-    if (!shakes.length) return;
-    const src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner();
-    src.buffer = shakes[Math.floor(Math.random() * shakes.length)];
-    src.playbackRate.value = rnd(0.94, 1.06);
-    g.gain.value = vol; p.pan.value = Math.max(-1, Math.min(1, pan));
-    src.connect(g); g.connect(p); p.connect(master); src.start(t);
+  // One pass of the track, fading in and out; the next pass starts XFADE seconds before this one ends.
+  function voice(t) {
+    const src = ctx.createBufferSource(), g = ctx.createGain(), L = buffer.duration;
+    src.buffer = buffer;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + XFADE);
+    g.gain.setValueAtTime(1, t + L - XFADE); g.gain.linearRampToValueAtTime(0, t + L);
+    src.connect(g); g.connect(master); src.start(t); src.stop(t + L);
+    voices.push(src); src.onended = () => { voices = voices.filter((v) => v !== src); };
+    return t + L - XFADE;
   }
-
-  // A sleigh passing by: a trotting rhythm (short-long, short-long), swelling in and out, left to right.
-  function sleighPass() {
-    const dur = rnd(4, 6), dir = Math.random() < 0.5 ? 1 : -1, t0 = ctx.currentTime + 0.05;
-    let t = 0, k = 0;
-    while (t < dur) {
-      const x = t / dur, env = Math.pow(Math.sin(Math.PI * x), 1.5);
-      play(t0 + t + rnd(-0.01, 0.01), 0.22 * env * (k % 2 ? 1 : 0.7), dir * (-0.8 + 1.6 * x));
-      t += k % 2 ? 0.27 : 0.16; k++;
-    }
-    return dur;
-  }
-
-  const playing = () => on && active && ctx && ctx.state === "running" && !document.hidden;
-  function ambient(first) {
+  function schedule() {
     clearTimeout(timer);
-    if (!on || !active) return;
-    timer = setTimeout(() => {
-      const dur = playing() && shakes.length ? sleighPass() : 0;
-      timer = null; setTimeout(() => ambient(), dur * 1000);
-    }, first ? 1200 : rnd(6000, 11000));
+    while (nextAt < ctx.currentTime + 1) nextAt = voice(Math.max(nextAt, ctx.currentTime + 0.05));
+    timer = setTimeout(schedule, 500);
+  }
+
+  const shouldPlay = () => on && active && unlocked && !document.hidden;
+  async function sync() {
+    if (!AC) return;
+    if (shouldPlay()) {
+      await load();
+      if (!buffer || !shouldPlay()) return;
+      if (ctx.state !== "running") { try { await ctx.resume(); } catch {} }
+      if (!voices.length) { nextAt = 0; schedule(); }
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
+      master.gain.linearRampToValueAtTime(VOLUME, ctx.currentTime + FADE);
+    } else if (ctx && ctx.state === "running") {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
+      master.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.5);
+      setTimeout(() => { if (!shouldPlay()) { clearTimeout(timer); voices.forEach((v) => v.stop()); voices = []; ctx.suspend(); } }, 550);
+    }
   }
 
   function paint() {
     const b = btn(); if (!b) return;
     b.setAttribute("aria-pressed", String(on));
-    b.querySelector(".ic").textContent = on ? "🔔" : "🔕";
-    b.querySelector(".tx").textContent = on ? "Sound on" : "Sound off";
-    b.title = on ? "Mute the sleigh bells" : "Play the sleigh bells";
-  }
-  async function start() {
-    setup();
-    if (!ctx) return;
-    if (ctx.state !== "running") { try { await ctx.resume(); } catch {} }
-    await rendering;
-    ambient(true);
+    b.querySelector(".ic").textContent = on ? "🔊" : "🔇";
+    b.querySelector(".tx").textContent = on ? "Music on" : "Music off";
+    b.title = on ? "Mute the music" : "Play the music";
   }
   function toggle() {
-    on = !on;
+    on = !on; unlocked = true;
     try { localStorage.setItem(KEY, on ? "on" : "off"); } catch {}
-    paint();
-    if (on) start().then(() => { if (ctx) { const t = ctx.currentTime + 0.02; play(t, 0.3, 0); play(t + 0.16, 0.22, 0); } });
-    else { clearTimeout(timer); if (ctx) ctx.suspend(); }
+    paint(); sync();
   }
 
-  // Called by the tree every frame with its angular speed (radians per second).
-  function spin(speed) {
-    const now = performance.now(), dt = Math.min(0.1, (now - lastSpin) / 1000);
-    lastSpin = now;
-    if (!playing()) return;
-    const s = speed - 0.6; // ignore the slow automatic rotation
-    if (s <= 0) { acc = 0.6; return; } // the next spin starts with a shake almost at once
-    acc += Math.min(9, 1.5 + s * 1.6) * dt; // shakes per second, like a faster and faster trot
-    if (acc >= 1) { acc -= 1; play(ctx.currentTime + 0.01, Math.min(0.38, 0.1 + s * 0.05), rnd(-0.3, 0.3)); }
-  }
-
-  // Ambient only on the home page (not while a day is open).
-  function setActive(v) { active = v; v ? ambient() : clearTimeout(timer); }
+  // Music only on the home page (not while a day is open).
+  function setActive(v) { active = v; sync(); }
 
   function init() {
     const b = btn();
-    if (!AC || !OAC) { if (b) b.hidden = true; return; }
+    if (!AC) { if (b) b.hidden = true; return; }
     if (b) b.addEventListener("click", (e) => { e.stopPropagation(); toggle(); });
     paint();
     const unlock = (e) => {
       if (b && b.contains(e.target)) return; // the button handles itself
       window.removeEventListener("pointerdown", unlock, true); window.removeEventListener("keydown", unlock, true);
-      if (on) start();
+      unlocked = true; sync();
     };
     window.addEventListener("pointerdown", unlock, true);
     window.addEventListener("keydown", unlock, true);
-    document.addEventListener("visibilitychange", () => { if (!ctx || !on) return; document.hidden ? ctx.suspend() : ctx.resume(); });
+    document.addEventListener("visibilitychange", sync);
   }
 
-  return { init, spin, setActive };
+  return { init, setActive };
 })();

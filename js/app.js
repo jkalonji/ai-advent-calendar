@@ -62,7 +62,6 @@
     const list = items();
     if (!tree) {
       tree = Tree3D.mount(document.getElementById("stage"), (n) => openDay(n, true));
-      tree.onSpin = (s) => Sound.spin(s);
       const focus = list.find((it) => it.today) || [...list].reverse().find((it) => !it.locked);
       if (focus) tree.face(focus.n);
     }

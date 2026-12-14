@@ -52,7 +52,7 @@ window.Tree3D = (() => {
 
     let W = 0, Hh = 0, unit = 1, cx = 0, cy = 0;
     let yaw = 0, pitch = 0.16, vel = 0, target = null, lastInteract = -1e9, paused = false, last = 0;
-    let drag = null, moved = 0, lastYaw = 0;
+    let drag = null, moved = 0;
     let cy0 = 1, sy0 = 0, cp = 1, sp = 0;
     const orns = new Map();
 
@@ -187,8 +187,6 @@ window.Tree3D = (() => {
         if (Math.abs(vel) < 0.01) vel = 0;
         if (!REDUCE && !vel && t - lastInteract > 3500) yaw += 0.11 * dt;
       }
-      if (api.onSpin && dt) api.onSpin(Math.abs(wrap(yaw - lastYaw)) / dt);
-      lastYaw = yaw;
       cy0 = Math.cos(yaw); sy0 = Math.sin(yaw); cp = Math.cos(pitch); sp = Math.sin(pitch);
       draw(t / 1000, dt);
     }
@@ -257,14 +255,11 @@ window.Tree3D = (() => {
       }
     }
 
-    // onSpin(radiansPerSecond) is called every frame: the sound module listens to it.
-    const api = {
+    return {
       update,
-      onSpin: null,
       pause(v) { paused = v; },
-      face(n) { const o = place(n); yaw = lastYaw = Math.PI - o.th; },
+      face(n) { const o = place(n); yaw = Math.PI - o.th; },
     };
-    return api;
   }
 
   return { mount };
