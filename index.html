@@ -26,9 +26,12 @@
   </header>
   <div class="toolbar">
     <span class="count"><b id="count">–</b> gifts open</span>
-    <div class="switch" role="group" aria-label="View">
-      <button type="button" data-view="tree">Tree</button>
-      <button type="button" data-view="list">List</button>
+    <div class="tools">
+      <button type="button" class="sound" id="sound" aria-pressed="true"><span class="ic" aria-hidden="true">🔔</span><span class="tx">Sound on</span></button>
+      <div class="switch" role="group" aria-label="View">
+        <button type="button" data-view="tree">Tree</button>
+        <button type="button" data-view="list">List</button>
+      </div>
     </div>
   </div>
   <section class="stage" id="stage" aria-label="Advent tree. Drag or use the arrow keys to turn it, then choose a bauble to open its day."></section>
@@ -60,6 +63,7 @@
 <script src="js/days-19-24.js"></script>
 <script src="js/analogies.js"></script>
 <script src="js/resources.js"></script>
+<script src="js/sound.js"></script>
 <script src="js/tree.js"></script>
 <script src="js/app.js"></script>
 </body>

@@ -62,6 +62,7 @@
     const list = items();
     if (!tree) {
       tree = Tree3D.mount(document.getElementById("stage"), (n) => openDay(n, true));
+      tree.onSpin = (s) => Sound.spin(s);
       const focus = list.find((it) => it.today) || [...list].reverse().find((it) => !it.locked);
       if (focus) tree.face(focus.n);
     }
@@ -165,6 +166,7 @@
   function show(view, n, push) {
     view.classList.add("open");
     tree && tree.pause(true);
+    Sound.setActive(false);
     document.getElementById("home").inert = true;
     view.scrollTop = 0;
     document.body.style.overflow = "hidden";
@@ -179,12 +181,14 @@
     document.title = "The AI Advent Calendar · 24 days, 24 AI concepts · Jérémie Kalonji";
     if (push !== false) history.pushState({}, "", location.pathname + (PREVIEW ? "?preview=all" : ""));
     tree && tree.pause(false);
+    Sound.setActive(true);
     document.getElementById("home").inert = false;
     render();
   }
   window.addEventListener("popstate", () => { const n = +new URLSearchParams(location.search).get("day"); n ? openDay(n, false) : closeDay(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.getElementById("day").classList.contains("open")) closeDay(); });
 
+  Sound.init();
   renderActs();
   render();
   const start = +params.get("day");

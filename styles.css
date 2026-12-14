@@ -29,6 +29,12 @@ h1.title em{font-style:italic;color:var(--gold)}
 .switch button{font:inherit;font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--snow-2);background:none;border:0;border-radius:999px;padding:5px 14px;cursor:pointer}
 .switch button[aria-pressed="true"]{background:var(--snow);color:var(--night)}
 .switch button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.tools{display:inline-flex;align-items:center;gap:10px}
+.sound{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--snow-2);background:none;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:6px 12px;cursor:pointer}
+.sound:hover{color:var(--snow);border-color:rgba(255,255,255,.3)}
+.sound[aria-pressed="true"]{color:var(--gold);border-color:rgba(226,182,92,.45)}
+.sound:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.sound .ic{font-size:13px;line-height:1}
 
 /* ---------- 3D tree ---------- */
 .stage{position:relative;isolation:isolate;height:clamp(520px,76vh,800px);margin:4px -24px 0;overflow:hidden;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:pan-y}
