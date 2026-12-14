@@ -15,15 +15,26 @@ window.Tree3D = (() => {
 
   // Static scene, deterministic.
   const GREENS = ["#2d6a4f", "#40916c", "#52a37c", "#74b49b", "#a8d5ba"];
-  const needles = Array.from({ length: 2200 }, (_, i) => {
-    const y = TOP + Math.sqrt((i + 0.5) / 2200) * (1 - TOP);
+  const NEEDLES = 2860; // dense foliage
+  const needles = Array.from({ length: NEEDLES }, (_, i) => {
+    const y = TOP + Math.sqrt((i + 0.5) / NEEDLES) * (1 - TOP);
     return { y, th: i * GOLDEN, k: 0.5 + 0.5 * Math.sqrt(rand(i)), c: GREENS[Math.floor(rand(i + 7) * GREENS.length)], a: 0.55 + 0.45 * rand(i + 3) };
   });
   const needlesByColor = GREENS.map((c) => needles.filter((n) => n.c === c));
-  const lights = Array.from({ length: 170 }, (_, i) => {
-    const t = i / 169;
-    return { y: 0.12 + t * 0.84, th: t * TAU * 6.5, tw: rand(i + 99) * TAU };
-  });
+  // Garland: a 6.5-turn spiral. Lights are placed by distance along the wire, so the gap between
+  // them grows only gently from top to bottom (from the 2nd loop's spacing to the 4th loop's).
+  const lights = (() => {
+    const TURNS = 6.5, GAP_TOP = 0.028, GAP_BOTTOM = 0.055, STEPS = 4000;
+    const at = (t) => { const y = 0.12 + t * 0.84, th = t * TAU * TURNS, r = radius(y) * 1.03; return { y, th, x: r * Math.sin(th), z: r * Math.cos(th) }; };
+    const pts = [at(0)], len = [0];
+    for (let i = 1; i <= STEPS; i++) { const p = at(i / STEPS), q = pts[i - 1]; pts.push(p); len.push(len[i - 1] + Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)); }
+    const total = len[STEPS], out = [];
+    for (let d = 0, j = 0; d <= total; d += GAP_TOP + (GAP_BOTTOM - GAP_TOP) * (d / total)) {
+      while (len[j] < d) j++;
+      out.push({ y: pts[j].y, th: pts[j].th, tw: rand(out.length + 99) * TAU });
+    }
+    return out;
+  })();
   const flakes = Array.from({ length: 110 }, (_, i) => ({
     th: rand(i + 3) * TAU, r: 0.15 + rand(i + 5) * 0.95, y: rand(i + 11) * 1.4 - 0.3, v: 0.02 + rand(i + 13) * 0.035, s: 0.6 + rand(i + 17),
   }));
