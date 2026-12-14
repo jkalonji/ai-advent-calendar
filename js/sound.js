@@ -11,10 +11,24 @@ window.Sound = (() => {
   let nextAt = 0, timer = null, voices = [];
   const btn = () => document.getElementById("sound");
 
-  function load() {
-    if (loading) return loading;
+  function ensureCtx() {
+    if (ctx) return;
+    // iPhone: play as media, so the silent switch doesn't mute the music (Safari 16.4+).
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
     ctx = new AC();
     master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+  }
+  // iPhone/Safari only lets an AudioContext start *during* the user's gesture: resume it and play
+  // one silent sample right away, synchronously, before anything is downloaded or decoded.
+  function unlockAudio() {
+    ensureCtx();
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
+    const s = ctx.createBufferSource();
+    s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0);
+  }
+  function load() {
+    if (loading) return loading;
+    ensureCtx();
     loading = fetch(SRC).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then((a) => new Promise((ok, ko) => ctx.decodeAudioData(a, ok, ko)))
       .then((b) => { buffer = b; })
@@ -66,6 +80,7 @@ window.Sound = (() => {
   }
   function toggle() {
     on = !on; unlocked = true;
+    if (on) unlockAudio();
     try { localStorage.setItem(KEY, on ? "on" : "off"); } catch {}
     paint(); sync();
   }
@@ -78,13 +93,17 @@ window.Sound = (() => {
     if (!AC) { if (b) b.hidden = true; return; }
     if (b) b.addEventListener("click", (e) => { e.stopPropagation(); toggle(); });
     paint();
+    // pointerdown doesn't count as a gesture for audio on iPhone: touchend and click do.
+    // Keep listening until the audio has really started.
+    const EVENTS = ["touchend", "click", "keydown", "pointerdown"];
     const unlock = (e) => {
       if (b && b.contains(e.target)) return; // the button handles itself
-      window.removeEventListener("pointerdown", unlock, true); window.removeEventListener("keydown", unlock, true);
-      unlocked = true; sync();
+      unlocked = true;
+      if (on) unlockAudio();
+      sync();
+      if (ctx && ctx.state === "running") EVENTS.forEach((ev) => window.removeEventListener(ev, unlock, true));
     };
-    window.addEventListener("pointerdown", unlock, true);
-    window.addEventListener("keydown", unlock, true);
+    EVENTS.forEach((ev) => window.addEventListener(ev, unlock, true));
     document.addEventListener("visibilitychange", sync);
   }
 
