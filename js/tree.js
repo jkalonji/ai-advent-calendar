@@ -19,6 +19,7 @@ window.Tree3D = (() => {
     const y = TOP + Math.sqrt((i + 0.5) / 2200) * (1 - TOP);
     return { y, th: i * GOLDEN, k: 0.5 + 0.5 * Math.sqrt(rand(i)), c: GREENS[Math.floor(rand(i + 7) * GREENS.length)], a: 0.55 + 0.45 * rand(i + 3) };
   });
+  const needlesByColor = GREENS.map((c) => needles.filter((n) => n.c === c));
   const lights = Array.from({ length: 170 }, (_, i) => {
     const t = i / 169;
     return { y: 0.12 + t * 0.84, th: t * TAU * 6.5, tw: rand(i + 99) * TAU };
@@ -65,14 +66,16 @@ window.Tree3D = (() => {
     function dot(x, y, s) { ctx.fillRect(x - s / 2, y - s / 2, s, s); }
 
     function drawPass(front, time, k) {
-      for (const n of needles) {
-        const d = (1 + Math.cos(n.th + yaw)) / 2; // 0 = facing us, 1 = behind
-        if ((d < 0.5) !== front) continue;
-        const r = radius(n.y) * n.k;
-        const P = project(r * Math.sin(n.th), n.y, r * Math.cos(n.th));
-        ctx.globalAlpha = n.a * (1 - 0.65 * d) * (0.7 + 0.3 * n.k);
-        ctx.fillStyle = n.c;
-        dot(P.x, P.y, 2.8 * P.p * k);
+      for (let c = 0; c < GREENS.length; c++) {
+        ctx.fillStyle = GREENS[c];
+        for (const n of needlesByColor[c]) {
+          const d = (1 + Math.cos(n.th + yaw)) / 2; // 0 = facing us, 1 = behind
+          if ((d < 0.5) !== front) continue;
+          const r = radius(n.y) * n.k;
+          const P = project(r * Math.sin(n.th), n.y, r * Math.cos(n.th));
+          ctx.globalAlpha = n.a * (1 - 0.65 * d) * (0.7 + 0.3 * n.k);
+          dot(P.x, P.y, 2.8 * P.p * k);
+        }
       }
       ctx.fillStyle = "#ffd98a";
       for (const l of lights) {
@@ -86,22 +89,30 @@ window.Tree3D = (() => {
       }
     }
 
+    // The star's glow (shadowBlur) is expensive: draw it once into a sprite, redraw only on resize.
+    let starSprite = null, starKey = "";
+    function makeStar(size, blur, dpr) {
+      const pad = Math.ceil(blur * 2), half = Math.ceil(size + pad), c = document.createElement("canvas");
+      c.width = c.height = Math.ceil(half * 2 * dpr);
+      const g = c.getContext("2d");
+      g.scale(dpr, dpr); g.translate(half, half);
+      g.shadowColor = "rgba(255, 210, 120, 0.85)"; g.shadowBlur = blur * dpr;
+      g.fillStyle = "#f4cf72";
+      g.beginPath();
+      for (let i = 0; i < 10; i++) { const rr = i % 2 ? size * 0.42 : size, a = (i * Math.PI) / 5 - Math.PI / 2; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+      g.closePath(); g.fill();
+      return { c, half };
+    }
     function drawStar(k) {
       const S = project(0, TOP - 0.035, 0);
-      const size = 0.04 * unit * S.p;
+      const size = 0.04 * unit * S.p, dpr = Math.min(2, window.devicePixelRatio || 1);
+      const key = `${size.toFixed(1)}|${k.toFixed(3)}|${dpr}`;
+      if (key !== starKey) { starSprite = makeStar(size, 26 * k, dpr); starKey = key; }
       ctx.save();
       ctx.globalAlpha = 1;
       ctx.translate(S.x, S.y);
       ctx.scale(0.25 + 0.75 * Math.abs(Math.cos(yaw)), 1);
-      ctx.shadowColor = "rgba(255, 210, 120, 0.85)";
-      ctx.shadowBlur = 26 * k;
-      ctx.fillStyle = "#f4cf72";
-      ctx.beginPath();
-      for (let i = 0; i < 10; i++) {
-        const rr = i % 2 ? size * 0.42 : size, a = (i * Math.PI) / 5 - Math.PI / 2;
-        ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-      }
-      ctx.closePath(); ctx.fill();
+      ctx.drawImage(starSprite.c, -starSprite.half, -starSprite.half, starSprite.half * 2, starSprite.half * 2);
       ctx.restore();
     }
 
@@ -138,10 +149,12 @@ window.Tree3D = (() => {
         const d = (1 + Math.cos(o.th + yaw)) / 2;
         const s = clamp(P.p * k * (1 - 0.22 * d), 0.62, 1.4);
         o.el.style.transform = `translate(${P.x.toFixed(1)}px, ${P.y.toFixed(1)}px) scale(${s.toFixed(3)})`;
-        o.el.style.setProperty("--s", s.toFixed(3));
-        o.el.style.opacity = (1 - 0.68 * d).toFixed(3);
-        o.el.style.zIndex = String(10 + Math.round((1 - d) * 100));
-        o.el.classList.toggle("back", d > 0.6);
+        // Everything below forces a style recalculation: write it only when it changes.
+        const st = o.st || (o.st = {}), sv = s.toFixed(2), op = (1 - 0.68 * d).toFixed(2), z = 10 + Math.round((1 - d) * 40) * 2, back = d > 0.6;
+        if (st.sv !== sv) { o.el.style.setProperty("--s", sv); st.sv = sv; }
+        if (st.op !== op) { o.el.style.opacity = op; st.op = op; }
+        if (st.z !== z) { o.el.style.zIndex = String(z); st.z = z; }
+        if (st.back !== back) { o.el.classList.toggle("back", back); st.back = back; }
       }
     }
 
